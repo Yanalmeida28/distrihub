@@ -5,7 +5,7 @@ import { useSupportUnread } from '../hooks/useSupportUnread';
 import { SupportUnreadBadge } from './SupportUnreadBadge';
 import { ModuleBoundary } from './ModuleBoundary';
 import { moduleLoader } from '../lib/moduleLoading';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowLeft,
@@ -590,6 +590,66 @@ export function PartnerPanel({
       );
     }
   }, [visibleTabs, activeTab, identity?.companyUserId, partner.loading, saas.loading, saas.subscription, saas.error, setActiveTab]);
+
+  const handleMobileBack = useCallback(() => {
+    if (sidebarOpen) {
+      setSidebarOpen(false);
+      return;
+    }
+    if (helpOpen) {
+      setHelpOpen(false);
+      return;
+    }
+    if (!accessLocked) {
+      let previous = mobileTabHistory.current.pop();
+      while (previous && (previous === activeTab || !visibleTabs.some(({ id }) => id === previous))) {
+        previous = mobileTabHistory.current.pop();
+      }
+      if (previous) {
+        setActiveTab(previous);
+        return;
+      }
+    }
+    setSidebarOpen(true);
+  }, [sidebarOpen, helpOpen, accessLocked, activeTab, visibleTabs, setActiveTab]);
+
+  const mobileBackAction = useRef(handleMobileBack);
+  mobileBackAction.current = handleMobileBack;
+  const hasPanelAccess = !accessLocked && Boolean(identity);
+  useEffect(() => {
+    if (!hasPanelAccess || !window.matchMedia('(display-mode: standalone)').matches ||
+      (!mobileMenu && !window.matchMedia('(any-pointer: coarse)').matches)) return;
+
+    const history = window.history;
+    const marker = 'distrihub:installed-panel';
+    let armed = false;
+    function armBackNavigation() {
+      if (history.state?.[marker] !== true) {
+        try { history.pushState({ ...history.state, [marker]: true }, ''); }
+        catch { return; }
+      }
+      armed = true;
+    }
+    function onSystemBack(event: PopStateEvent) {
+      if (event.state?.[marker] === true) {
+        armed = true;
+        return;
+      }
+      if (!armed) return;
+      armed = false;
+      // Return to the existing entry without creating history after a Back event.
+      history.forward();
+      mobileBackAction.current();
+    }
+    // Chromium may skip entries created before the user interacts with the page.
+    if (history.state?.[marker] === true || navigator.userActivation?.hasBeenActive) armBackNavigation();
+    window.addEventListener('click', armBackNavigation);
+    window.addEventListener('popstate', onSystemBack);
+    return () => {
+      window.removeEventListener('click', armBackNavigation);
+      window.removeEventListener('popstate', onSystemBack);
+    };
+  }, [hasPanelAccess, mobileMenu]);
 
   const lockedBranch = useMemo(() => {
     if (!lockedBranchId) {
@@ -1538,27 +1598,6 @@ export function PartnerPanel({
     setSidebarOpen(false);
   }
 
-  function handleMobileBack() {
-    if (sidebarOpen) {
-      setSidebarOpen(false);
-      return;
-    }
-    if (helpOpen) {
-      setHelpOpen(false);
-      return;
-    }
-    if (!accessLocked) {
-      let previous = mobileTabHistory.current.pop();
-      while (previous && (previous === activeTab || !visibleTabs.some(({ id }) => id === previous))) {
-        previous = mobileTabHistory.current.pop();
-      }
-      if (previous) {
-        setActiveTab(previous);
-        return;
-      }
-    }
-    setSidebarOpen(true);
-  }
 
   function renderTab(tab: Tab, content: ReactNode, instance = '') {
     if (accessLocked || !deviceSession.ready) return null;
