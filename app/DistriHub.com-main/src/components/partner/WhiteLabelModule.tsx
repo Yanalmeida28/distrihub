@@ -9,14 +9,13 @@ import { receiptPreferences, panelPreferences, panelStyle, catalogPreferences, c
 type WhiteLabelModuleProps = {
   settings: StoreSettings;
   limitedPersonalization?: boolean;
-  hasDeviceTheme?: boolean;
   selectedBranchId?: string;
   onUpdate: (settings: Partial<StoreSettings>) => Promise<unknown>;
   receiptDetails?: ReceiptDetails;
   branches?: Pick<PartnerBranch, 'id' | 'name' | 'is_active'>[];
 };
 
-export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist, receiptDetails, branches = [], selectedBranchId, limitedPersonalization = false, hasDeviceTheme = false }: WhiteLabelModuleProps) {
+export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist, receiptDetails, branches = [], selectedBranchId, limitedPersonalization = false }: WhiteLabelModuleProps) {
   const catalogBranch = branches.find(branch => branch.id === selectedBranchId && branch.is_active);
   const [settings, setSettings] = useState(initialSettings);
   const [editedTheme, setEditedTheme] = useState<NonNullable<StorePersonalization['panel']>['theme']>();
@@ -204,7 +203,6 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
             <button type="button" disabled>Botão de exemplo</button>
           </div>
           <p className="otp-description">{limitedPersonalization ? 'O tema salvo vale para o painel da empresa em todas as filiais.' : 'As opções ajustam textos de formulários e tabelas, espaçamento dos cartões e cantos do painel.'}</p>
-          {hasDeviceTheme && <p className="otp-description">Para aplicar o tema da empresa também neste navegador, selecione Usar tema da empresa em Configurações → Aparência neste aparelho.</p>}
         </div>
       </section>
       <section hidden={activeTab !== 'cupom'} aria-label="Personalização do cupom">
