@@ -82,6 +82,7 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
   const device = { ready: false, error: null, retry() {} };
   let modulesAllowed = true;
   let allowedTabs = null;
+  let subscription = null;
   let width = 1280;
   const mediaListeners = new Set();
   const window = {
@@ -101,7 +102,7 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
     '../hooks/usePartnerData': { usePartnerData: value => { calls.push(['data', value]); return partner; } },
     '../hooks/useDeviceHeartbeat': { useDeviceHeartbeat: value => { calls.push(['device', value]); return device; } },
     './partner/DeviceSessions': { DeviceAccessGate: () => React.createElement('section', { 'data-device-error': true }) },
-    '../hooks/useSaasSubscription': { useSaasSubscription: value => { calls.push(['subscription', value]); return { loading: false, subscription: null }; } },
+    '../hooks/useSaasSubscription': { useSaasSubscription: value => { calls.push(['subscription', value]); return { loading: false, subscription }; } },
     '../hooks/useSupportUnread': { useSupportUnread: value => { calls.push(['unread', value]); return { total: value ? 3 : 0 }; } },
     './SupportUnreadBadge': { SupportUnreadBadge: ({ count }) => React.createElement('span', { 'data-unread': count }) },
     '../hooks/useCheckoutCash': { useCheckoutCash: (...args) => { calls.push(['cash', args[5]]); return { refresh() { throw new Error('Unexpected cash read'); } }; } },
@@ -215,6 +216,17 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
     assert.equal(title(), 'Suporte');
     await resize(1280);
     assert.deepEqual(groupLabels(), [['Operação', ['Cadastros']], ['Apoio', ['Suporte', 'Ajuda', 'Sincronizar']]]);
+    allowedTabs = ['cadastros', 'personalizacao_profissional', 'personalizacao_basica'];
+    subscription = { effective_plan: 'profissional', can_access: true };
+    await act(async () => renderer.update(React.createElement(exports.PartnerPanel, unlockedProps)));
+    assert.equal(nav().findAllByProps({ 'aria-label': 'Personalização' }).length, 1);
+    await act(async () => renderer.update(React.createElement(exports.PartnerPanel, {
+      ...unlockedProps, pinOperator: { id: 'employee', name: 'Ana', role: 'administrador', branchId: 'north' },
+    })));
+    assert.equal(nav().findAllByProps({ 'aria-label': 'Personalização' }).length, 0);
+    subscription = { effective_plan: 'basico', can_access: true };
+    await act(async () => renderer.update(React.createElement(exports.PartnerPanel, unlockedProps)));
+    assert.equal(nav().findAllByProps({ 'aria-label': 'Personalização' }).length, 0);
   } finally { await act(async () => renderer.unmount()); }
 });
 

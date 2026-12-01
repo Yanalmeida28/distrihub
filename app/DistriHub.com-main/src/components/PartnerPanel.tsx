@@ -568,12 +568,18 @@ export function PartnerPanel({
     ...(activeSalesperson?.blocked_modules ?? []).filter((module): module is Tab => allTabs.some(tab => tab.id === module)),
   ])], [roleBlockedTabs, activeSalesperson?.blocked_modules, isEmployeeRestricted, pinOperator, atendimentoBranch]);
 
+  const fullPersonalization = canUseSaasFeature(saas.subscription, 'white-label');
+  const canCustomizeStore = fullPersonalization || (!isEmployeeRestricted && !pinOperator &&
+    saas.subscription?.effective_plan === 'profissional' &&
+    canUseSaasFeature(saas.subscription, 'personalizacao_profissional') &&
+    canUseSaasFeature(saas.subscription, 'personalizacao_basica'));
+
   const visibleTabs = useMemo(() => {
     if (accessLocked) return allTabs.filter(tab => tab.id !== 'atendimento');
     return allTabs.filter((tab) =>
-      !blockedTabs.includes(tab.id) && canUseSaasFeature(saas.subscription, tab.id),
+      !blockedTabs.includes(tab.id) && (tab.id === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab.id)),
     );
-  }, [blockedTabs, saas.subscription, accessLocked]);
+  }, [blockedTabs, saas.subscription, accessLocked, canCustomizeStore]);
 
   useEffect(() => {
     if (!identity?.companyUserId || partner.loading || saas.loading || (!saas.subscription && !saas.error)) return;
@@ -1516,7 +1522,7 @@ export function PartnerPanel({
 
   function preloadTab(tab: Tab) {
     if (accessLocked || !deviceSession.ready) return;
-    if (blockedTabs.includes(tab) || !canUseSaasFeature(saas.subscription, tab)) return;
+    if (blockedTabs.includes(tab) || !(tab === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab))) return;
     void tabCodeLoaders[tab]().catch(() => {});
     // Hover/focus/touch downloads module code only. Data follows actual
     // navigation, so passing across the menu cannot saturate database reads.
@@ -1534,7 +1540,7 @@ export function PartnerPanel({
 
   function renderTab(tab: Tab, content: ReactNode, instance = '') {
     if (accessLocked || !deviceSession.ready) return null;
-    if (!visitedTabs.has(tab) || blockedTabs.includes(tab) || !canUseSaasFeature(saas.subscription, tab)) return null;
+    if (!visitedTabs.has(tab) || blockedTabs.includes(tab) || !(tab === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab))) return null;
     return (
       <div key={tab + instance} hidden={activeTab !== tab}>
         <ModuleBoundary>
@@ -2497,6 +2503,9 @@ export function PartnerPanel({
               <div hidden={activeTab !== 'white-label'}>
               {renderTab('white-label',
               <WhiteLabelModule
+                key={fullPersonalization ? 'full' : 'receipt'}
+                limitedPersonalization={!fullPersonalization}
+                hasDeviceTheme={Boolean(localPanelTheme)}
                 selectedBranchId={effectiveBranchId}
                 branches={partner.branches}
                 receiptDetails={{ companyName: partner.branches.find(branch => branch.id === effectiveBranchId)?.name || partner.profile?.account_name || partner.profile?.name, companyDocument: partner.profile?.document, companyAddress: partner.branches.find(branch => branch.id === effectiveBranchId)?.address }}
