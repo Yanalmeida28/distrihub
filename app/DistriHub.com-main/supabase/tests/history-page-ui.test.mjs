@@ -33,6 +33,17 @@ test('history displays full server totals across pages and resets pagination whe
   await act(async()=>h.view.root.findByProps({name:'sales-history-search'}).props.onChange({target:{value:'Joao'}}));await h.flush();assert.equal(h.calls.at(-1).args.p_page,0);assert.equal(h.calls.at(-1).args.p_search,'Joao');
  }finally{await h.close();}
 });
+test('history shows the registered seller and marks sales without attribution', async () => {
+ const h=await harness(()=>response([{...row(1),salesperson_id:'seller'},row(2)],2,20),
+   {salespeople:[{id:'seller',name:'João Vendas'}]});
+ try {
+  await h.flush();
+  const [identified,unidentified]=h.view.root.findByType('tbody').findAllByType('tr');
+  assert.ok(identified.findAllByType('small').some(field=>field.children.join('')==='Vendedor · João Vendas'));
+  assert.ok(unidentified.findAllByType('small').some(field=>field.children.join('')==='Vendedor · Não identificado'));
+ } finally {await h.close();}
+});
+
 test('hidden history performs no requests and a late response from the previous branch is ignored',async()=>{
  let resolveOld;const old=new Promise(resolve=>{resolveOld=resolve;});
  const h=await harness(args=>args.p_branch_id==='branch'?old:response([row(0,'new-branch')],1,200),{isActive:false});try{

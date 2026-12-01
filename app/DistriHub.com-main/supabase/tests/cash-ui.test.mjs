@@ -64,6 +64,32 @@ test('owner sees all open cash registers and opens an employee report without ch
  assert.ok(h.calls.every(call=>call.args.p_salesperson_id===null));
 });
 
+test('owner can inspect a shared cash sale, with its items, seller and distinct finalizer', async () => {
+ const sale={id:'sale',sale_number:42,branch_id:'branch',customer_name:'Cliente A',salesperson_id:'seller',
+  items:[{product_id:'battery',name:'Bateria',quantity:2,unit_price:50}],total:100,status:'concluida'};
+ const movement={session_id:employeeSession.id,kind:'venda',sale_id:sale.id,performed_by_name:'Operador Júlio',
+  amount:50,created_at:ownerSession.opened_at,reason:'Venda'};
+ const h=await harness({props:{salespeople:[{id:'seller',name:'João Vendas'}]},snapshot:{
+  actor_key:'owner',can_manage:true,can_view_overview:true,sessions:[ownerSession,employeeSession],sales:[sale],
+  movements:[{...movement,id:'1',payment_method:'pix'},{...movement,id:'2',payment_method:'dinheiro'}],
+ }});
+ const overview=renderer.root.findByProps({'aria-label':'Visão geral dos caixas'});
+ const row=overview.findAllByType('tr').find(entry=>entry.findAllByType('td').some(cell=>cell.children.includes('Funcionário')));
+ await act(async()=>row.findByType('button').props.onClick());
+ const detail=renderer.root.findByType('details');
+ assert.equal(detail.findByType('li').children.join(''),'2 × Bateria');
+ assert.match(rendered(),/João Vendas/);
+ assert.match(rendered(),/Operador Júlio/);
+ assert.equal(renderer.root.findAllByType('details').length,1);
+ const search=renderer.root.findByProps({type:'search'});
+ await act(async()=>search.props.onChange({target:{value:'joao'}}));
+ assert.equal(renderer.root.findAllByType('details').length,1);
+ await act(async()=>search.props.onChange({target:{value:'Outro vendedor'}}));
+ assert.equal(renderer.root.findAllByType('details').length,0);
+ assert.match(rendered(),/Nenhuma venda encontrada para essa busca/);
+ assert.ok(h.calls.every(call=>call.name==='read_partner_cash_register'));
+});
+
 test('cash background refresh preserves mounted overview, filters and report instead of collapsing the page',async()=>{
  let release,reads=0;
  const snapshot={actor_key:'owner',sessions:[ownerSession],movements:[],sales:[],can_manage:true,can_view_overview:true};

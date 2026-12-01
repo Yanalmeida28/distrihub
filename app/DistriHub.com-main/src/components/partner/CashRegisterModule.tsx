@@ -2,7 +2,7 @@ import { businessTimeZone } from '../../lib/adminDashboard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Wallet, Printer, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { isDefinitiveSaleRejection, pdvErrorMessage } from '../../lib/pdv';
+import { isDefinitiveSaleRejection, pdvErrorMessage, saleChargeTotal } from '../../lib/pdv';
 import { CashRequestStore, cashAmount, cashBusinessDay, cashDaySalesTotal, cashPaymentLabels, cashTotals, printCashReport, type CashMovement, type CashRequest, type CashSession } from '../../lib/cashRegister';
 import { money } from '../../utils';
 import { CashOverview } from './CashOverview';
@@ -28,6 +28,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const [sessions, setSessions] = useState<CashSession[]>([]);
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [selectedId, setSelectedId] = useState('');
+  const [sellerSearch, setSellerSearch] = useState('');
   const [opening, setOpening] = useState('0');
   const [amount, setAmount] = useState('');
   const [kind, setKind] = useState<'sangria' | 'suprimento'>('sangria');
@@ -84,7 +85,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     hasSnapshot.current = false;
     setLoading(true); setError(null); setNotice(null); setSessions([]); setMovements([]);
     setActorKey(''); setCanManage(false); setCanViewOverview(false); setCashSales([]);
-    setSelectedId(''); setSupervisorPin(''); setCounted(''); setNotes('');
+    setSelectedId(''); setSellerSearch(''); setSupervisorPin(''); setCounted(''); setNotes('');
     setOpening('0'); setAmount(''); setKind('sangria'); setReason(''); setSupervisorId('');
     setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
     setPending(null);
@@ -136,8 +137,27 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const paymentRemaining = (original: CashMovement) => Math.round((Number(original.amount) - movements
     .filter(movement => movement.sale_id === original.sale_id && movement.payment_method === original.payment_method && ['devolucao', 'estorno'].includes(movement.kind))
     .reduce((sum, movement) => sum + Number(movement.amount), 0)) * 100) / 100;
-  const allSales = [...cashSales, ...sales.filter(sale => !cashSales.some(saved => saved.id === sale.id))];
-  const refundableSales = allSales.filter(sale => sale.branch_id === branchId && sale.status === 'concluida' &&
+  const salesById = new Map(cashSales.map(sale => [sale.id, sale]));
+  for (const sale of sales) {
+    if (!salesById.has(sale.id)) salesById.set(sale.id, sale);
+  }
+  const salespersonNames = new Map(salespeople.map(person => [person.id, person.name]));
+  const saleMovements = new Map<string, CashMovement>();
+  for (const movement of selectedMovements) {
+    if (movement.kind !== 'venda' || !movement.sale_id) continue;
+    const existing = saleMovements.get(movement.sale_id);
+    if (!existing || (!existing.performed_by_name && movement.performed_by_name)) saleMovements.set(movement.sale_id, movement);
+  }
+  const saleRows = [...saleMovements].map(([id, movement]) => {
+    const sale = salesById.get(id);
+    const seller = sale?.salesperson_id ? salespersonNames.get(sale.salesperson_id) : undefined;
+    const finalizer = movement.performed_by_name?.trim() || salespersonNames.get(movement.performed_by ?? '');
+    return { id, sale, seller, finalizer };
+  });
+  const normalized = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+  const sellerTerm = normalized(sellerSearch.trim());
+  const visibleSaleRows = saleRows.filter(row => !sellerTerm || [row.seller, row.finalizer].some(name => name && normalized(name).includes(sellerTerm)));
+  const refundableSales = [...salesById.values()].filter(sale => sale.branch_id === branchId && sale.status === 'concluida' &&
     eligiblePayments(sale.id).some(original => paymentRemaining(original) > 0));
   const selectedRefundSale = refundableSales.find(sale => sale.id === refundSaleId);
   const refundPayments = selectedRefundSale ? eligiblePayments(selectedRefundSale.id).filter(original => paymentRemaining(original) > 0) : [];
@@ -247,11 +267,11 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     {error && <p className="otp-error-msg" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {canManage && canViewOverview && hasSnapshot.current && !error && <CashOverview timeZone={timeZone} key={branchId} branchId={branchId} branchName={branchName} sessions={sessions} movements={movements}
-      onViewReport={id => { setSelectedId(id); reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
+      onViewReport={id => { setSelectedId(id); setSellerSearch(''); reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
     {canManage && onManageSession && <section className="cash-card">
       <label>Caixa para operar<select aria-label="Caixa para operar" value={managedSessionId ?? ''} disabled={busy || loading || Boolean(pending)} onChange={e => {
         const session = sessions.find(item => item.id === e.target.value && !item.closed_at) ?? null;
-        setSelectedId(session?.id ?? ''); onManageSession(session);
+        setSelectedId(session?.id ?? ''); setSellerSearch(''); onManageSession(session);
         setOpening('0'); setAmount(''); setReason(''); setCounted(''); setNotes(''); setSupervisorId(''); setSupervisorPin('');
         setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
       }}>
@@ -314,16 +334,28 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         </form>
         </fieldset>
       </section>}
-      <section className="cash-card" ref={reportRef}><h4>Histórico e relatório</h4><label>Caixa<select value={selected?.id ?? ''} onChange={e => setSelectedId(e.target.value)}>
+      <section className="cash-card" ref={reportRef}><h4>Histórico e relatório</h4><label>Caixa<select value={selected?.id ?? ''} onChange={e => { setSelectedId(e.target.value); setSellerSearch(''); }}>
         {!sessions.length && <option value="">Nenhum caixa registrado</option>}
         {sessions.map(s => <option key={s.id} value={s.id}>{new Date(s.opened_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)} · {s.operator_name} · {s.closed_at ? 'Fechado' : 'Aberto'}</option>)}
       </select></label>
       {selected && <>
         {selected.actor_key !== actorKey && <p>Caixa aberto por {selected.operator_name}. {selected.history_complete === false ? 'Aqui são exibidas as vendas finalizadas por você neste caixa compartilhado.' : 'Cada venda identifica o colaborador que a finalizou.'}</p>}
         <h4>Vendas deste caixa</h4>
-        <div className="stock-table-wrap"><table className="rma-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Finalizado por</th><th>Total</th><th>Status</th></tr></thead><tbody>
-          {allSales.filter(sale => selectedMovements.some(m => m.sale_id === sale.id && m.kind === 'venda')).map(sale => <tr key={sale.id}><td>#{sale.sale_number ?? sale.id.slice(0, 8).toUpperCase()}</td><td>{sale.customer_name}</td><td>{selectedMovements.find(m => m.sale_id === sale.id && m.kind === 'venda')?.performed_by_name || 'Não registrado'}</td><td>{money.format(Number(sale.total) + Number(sale.freight_fee ?? 0))}</td><td>{sale.status}</td></tr>)}
-          {!selectedMovements.some(m => m.kind === 'venda') && <tr><td colSpan={5}>Nenhuma venda registrada neste caixa.</td></tr>}
+        {saleRows.length > 0 && <label>Buscar vendedor ou finalizador<input type="search" value={sellerSearch} onChange={event => setSellerSearch(event.target.value)} /></label>}
+        <div className="stock-table-wrap"><table className="rma-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Vendedor</th><th>Finalizado por</th><th>Itens vendidos</th><th>Total</th><th>Status</th></tr></thead><tbody>
+          {visibleSaleRows.map(({ id, sale, seller, finalizer }) => <tr key={id}>
+            <td data-label="Venda">#{sale?.sale_number ?? id.slice(0, 8).toUpperCase()}</td>
+            <td data-label="Cliente">{sale?.customer_name || '—'}</td>
+            <td data-label="Vendedor">{seller || 'Não identificado'}</td>
+            <td data-label="Finalizado por">{finalizer || 'Não registrado'}</td>
+            <td data-label="Itens vendidos">{sale?.items?.length ? <details>
+              <summary>Ver itens ({sale.items.length})</summary>
+              <ul>{sale.items.map((item, index) => <li key={`${item.product_id}-${index}`}>{item.quantity} × {item.name}</li>)}</ul>
+            </details> : 'Itens indisponíveis'}</td>
+            <td data-label="Total">{sale ? money.format(saleChargeTotal(sale)) : '—'}</td>
+            <td data-label="Status">{sale?.status ?? '—'}</td>
+          </tr>)}
+          {!visibleSaleRows.length && <tr><td colSpan={7}>{sellerTerm ? 'Nenhuma venda encontrada para essa busca.' : 'Nenhuma venda registrada neste caixa.'}</td></tr>}
         </tbody></table></div>
         {selected.history_complete !== false && <>
         <div className="cash-summary"><div><small>Troco inicial</small><strong>{money.format(selected.opening_amount)}</strong></div>
