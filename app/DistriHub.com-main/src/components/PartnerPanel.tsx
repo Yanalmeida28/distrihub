@@ -2604,6 +2604,7 @@ export function PartnerPanel({
               <div hidden={activeTab !== 'configuracoes'}>
               {renderTab('configuracoes',
               <SettingsModule
+                isActive={activeTab === 'configuracoes'}
                 canManageAccount={!isEmployeeRestricted && !pinOperator}
                 canManageOwnerPassword={Boolean(identity && !isEmployeeRestricted && !pinOperator)}
                 saas={saas}

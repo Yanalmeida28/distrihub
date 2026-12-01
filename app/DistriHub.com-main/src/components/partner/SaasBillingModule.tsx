@@ -6,7 +6,7 @@ import { money } from '../../utils';
 import { DeviceSessions } from './DeviceSessions';
 
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString('pt-BR') : '—';
-export function SaasBillingModule({ companyId, saas }: { companyId: string; saas: ReturnType<typeof useSaasSubscription> }) {
+export function SaasBillingModule({ companyId, saas, isActive = true }: { companyId: string; isActive?: boolean; saas: ReturnType<typeof useSaasSubscription> }) {
   const { subscription, error, loading, refresh } = saas;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export function SaasBillingModule({ companyId, saas }: { companyId: string; saas
         <p>Após aprovação, autorize a nova assinatura. O novo ciclo começa após o período já pago; os adicionais ficam disponíveis quando o pagamento desse ciclo for confirmado.</p>
         {subscription.branch_requests?.map(request => <p key={request.id}>Adicionais: {request.extra_branches} · {request.status === 'pending' ? 'Aguardando análise' : request.status === 'approved' ? 'Aprovado para contratação' : 'Rejeitado'}{request.reason ? ` · ${request.reason}` : ''}</p>)}
       </section>}
-      <DeviceSessions companyId={companyId} />
+      <DeviceSessions companyId={companyId} isActive={isActive} />
       {subscription.provider_cancel_pending && <p role="status">Cancelamento no Mercado Pago em processamento.</p>}
       <div className="subscription-actions">
         {subscription.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending &&
