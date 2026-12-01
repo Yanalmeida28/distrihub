@@ -2062,8 +2062,8 @@ function SuppliersSubTab({ suppliers, onAdd, onUpdate, onDelete, branches = [], 
   }
 
   return (
-    <div>
-      <div className="orders-filter-row supplier-directory-toolbar">
+    <div className="supplier-directory">
+      <div className="supplier-directory-toolbar">
         <input type="search" aria-label="Buscar fornecedor" placeholder="Nome, CPF/CNPJ, telefone ou e-mail" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
         {!showForm && <button type="button" className="partner-primary-btn" onClick={() => setShowForm(true)}><Plus size={16} aria-hidden="true" /> Novo fornecedor</button>}
       </div>

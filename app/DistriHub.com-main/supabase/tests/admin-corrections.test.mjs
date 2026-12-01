@@ -101,12 +101,14 @@ test('authorized staff can open settings while owner-only administration stays h
 
 test('staff settings expose printer controls without account, password, billing or branch management controls',async()=>{
  const exports={};
+ const catalog={};
+ vm.runInNewContext(compile(readFileSync(new URL('../../src/lib/planCatalog.ts',import.meta.url),'utf8')),{exports:catalog});
  vm.runInNewContext(compile(readFileSync(new URL('../../src/components/partner/SettingsModule.tsx',import.meta.url),'utf8')),{
   exports,require:dep=>{
    if(['react','react/jsx-runtime','lucide-react'].includes(dep))return require(dep);
    if(dep.endsWith('/PrinterSettings'))return {PrinterSettings:()=>React.createElement('div',{'data-printer':true})};
    if(dep.endsWith('/useSaasSubscription'))return {useSaasSubscription:()=>({subscription:null})};
-   if(dep.endsWith('/planCatalog'))return {planCatalog:{basico:{price:0},profissional:{price:0},enterprise:{price:0}}};
+   if(dep.endsWith('/planCatalog'))return catalog;
    return {};
   },
  });

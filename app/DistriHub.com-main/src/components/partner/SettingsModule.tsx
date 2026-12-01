@@ -13,7 +13,7 @@ import { supabase } from '../../lib/supabase';
 import { money } from '../../utils';
 import { SaasBillingModule } from './SaasBillingModule';
 import { useSaasSubscription } from '../../hooks/useSaasSubscription';
-import { planCatalog } from '../../lib/planCatalog';
+import { planCatalog, planHighlights, planIds } from '../../lib/planCatalog';
 
 type Props = {
   canManageAccount?: boolean;
@@ -34,37 +34,14 @@ type Plan = {
   highlighted?: boolean;
 };
 
-const plans: Plan[] = [
-  {
-    id: 'basico',
-    name: 'Básico',
-    price: planCatalog.basico.price,
-    icon: Building2,
-    features: ['1 filial', '3 dispositivos simultâneos por filial', 'PDV, caixa e pedidos', 'Cadastros e histórico', 'Relatórios simples'],
-  },
-  {
-    id: 'profissional',
-    name: 'Profissional',
-    price: planCatalog.profissional.price,
-    icon: Zap,
-    highlighted: true,
-    features: ['Tudo do Básico', 'Até 3 filiais', '5 dispositivos simultâneos por filial', 'Estoque, financeiro e entregas', 'OS, RMA e fiscal', 'CRM, cupons e relatórios avançados'],
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise',
-    price: planCatalog.enterprise.price,
-    icon: Crown,
-    features: ['Tudo do Profissional', 'Até 5 filiais', '8 dispositivos simultâneos por filial', 'Filial adicional por R$ 39,90/mês', 'Suporte prioritário', 'White-label completo'],
-  },
-];
-
-const planLabels: Record<string, string> = {
-  basico: 'Básico',
-  profissional: 'Profissional',
-  enterprise: 'Enterprise',
-};
-
+const planIcons = { basico: Building2, profissional: Zap, enterprise: Crown };
+const plans: Plan[] = planIds.map(id => ({
+  id,
+  ...planCatalog[id],
+  icon: planIcons[id],
+  highlighted: id === 'profissional',
+  features: planHighlights(id),
+}));
 
 export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, onSubscriptionChanged, canManageOwnerPassword = false, canManageAccount = true }: Props) {
   const saas = useSaasSubscription(profile?.id);
@@ -296,7 +273,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       {showPlanModal && (
         <PlanModal
           plan={showPlanModal}
-          currentPlanName={planLabels[currentPlan] ?? currentPlan}
+          currentPlanName={plans.find(plan => plan.id === currentPlan)?.name ?? currentPlan}
           onClose={() => setShowPlanModal(null)}
           onConfirm={() => { void handlePlanChange(showPlanModal); }}
           submitting={planRequesting}

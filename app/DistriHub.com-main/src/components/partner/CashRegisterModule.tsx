@@ -1,6 +1,6 @@
 import { businessTimeZone } from '../../lib/adminDashboard';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Wallet, Printer, RefreshCw } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, Wallet, Printer, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { isDefinitiveSaleRejection, pdvErrorMessage } from '../../lib/pdv';
 import { CashRequestStore, cashAmount, cashBusinessDay, cashDaySalesTotal, cashPaymentLabels, cashTotals, printCashReport, type CashMovement, type CashRequest, type CashSession } from '../../lib/cashRegister';
@@ -28,6 +28,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const [sessions, setSessions] = useState<CashSession[]>([]);
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [selectedId, setSelectedId] = useState('');
+  const [expandedSale, setExpandedSale] = useState<{ sessionId: string; saleId: string } | null>(null);
   const [opening, setOpening] = useState('0');
   const [amount, setAmount] = useState('');
   const [kind, setKind] = useState<'sangria' | 'suprimento'>('sangria');
@@ -84,7 +85,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     hasSnapshot.current = false;
     setLoading(true); setError(null); setNotice(null); setSessions([]); setMovements([]);
     setActorKey(''); setCanManage(false); setCanViewOverview(false); setCashSales([]);
-    setSelectedId(''); setSupervisorPin(''); setCounted(''); setNotes('');
+    setSelectedId(''); setExpandedSale(null); setSupervisorPin(''); setCounted(''); setNotes('');
     setOpening('0'); setAmount(''); setKind('sangria'); setReason(''); setSupervisorId('');
     setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
     setPending(null);
@@ -137,6 +138,10 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     .filter(movement => movement.sale_id === original.sale_id && movement.payment_method === original.payment_method && ['devolucao', 'estorno'].includes(movement.kind))
     .reduce((sum, movement) => sum + Number(movement.amount), 0)) * 100) / 100;
   const allSales = [...cashSales, ...sales.filter(sale => !cashSales.some(saved => saved.id === sale.id))];
+  const selectedSales = allSales.flatMap(sale => {
+    const movement = selectedMovements.find(movement => movement.sale_id === sale.id && movement.kind === 'venda');
+    return movement && (!sale.branch_id || sale.branch_id === selected?.branch_id) ? [{ sale, movement }] : [];
+  });
   const refundableSales = allSales.filter(sale => sale.branch_id === branchId && sale.status === 'concluida' &&
     eligiblePayments(sale.id).some(original => paymentRemaining(original) > 0));
   const selectedRefundSale = refundableSales.find(sale => sale.id === refundSaleId);
@@ -322,8 +327,37 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         {selected.actor_key !== actorKey && <p>Caixa aberto por {selected.operator_name}. {selected.history_complete === false ? 'Aqui são exibidas as vendas finalizadas por você neste caixa compartilhado.' : 'Cada venda identifica o colaborador que a finalizou.'}</p>}
         <h4>Vendas deste caixa</h4>
         <div className="stock-table-wrap"><table className="rma-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Finalizado por</th><th>Total</th><th>Status</th></tr></thead><tbody>
-          {allSales.filter(sale => selectedMovements.some(m => m.sale_id === sale.id && m.kind === 'venda')).map(sale => <tr key={sale.id}><td>#{sale.sale_number ?? sale.id.slice(0, 8).toUpperCase()}</td><td>{sale.customer_name}</td><td>{selectedMovements.find(m => m.sale_id === sale.id && m.kind === 'venda')?.performed_by_name || 'Não registrado'}</td><td>{money.format(Number(sale.total) + Number(sale.freight_fee ?? 0))}</td><td>{sale.status}</td></tr>)}
-          {!selectedMovements.some(m => m.kind === 'venda') && <tr><td colSpan={5}>Nenhuma venda registrada neste caixa.</td></tr>}
+          {selectedSales.map(({ sale, movement }) => {
+            const saleNumber = sale.sale_number ?? sale.id.slice(0, 8).toUpperCase();
+            const finalizer = movement.performed_by_name || 'Não registrado';
+            const salesperson = sale.salesperson_id && salespeople.find(person => person.id === sale.salesperson_id);
+            const expanded = expandedSale?.sessionId === selected.id && expandedSale.saleId === sale.id;
+            const detailsId = `cash-sale-details-${selected.id}-${sale.id}`;
+            return <Fragment key={sale.id}>
+              <tr>
+                <td><button type="button" className="rma-advance-btn" aria-label={`Detalhes da venda #${saleNumber}`}
+                  aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined}
+                  onClick={() => setExpandedSale(expanded ? null : { sessionId: selected.id, saleId: sale.id })}>
+                  #{saleNumber} <ChevronDown size={14} aria-hidden="true" />
+                </button></td>
+                <td>{sale.customer_name}</td>
+                <td>{finalizer}</td>
+                <td>{money.format(Number(sale.total) + Number(sale.freight_fee ?? 0))}</td>
+                <td>{sale.status}</td>
+              </tr>
+              {expanded && <tr><td id={detailsId} colSpan={5}>
+                <p><strong>Finalizado por:</strong> {finalizer}</p>
+                {salesperson && <p><strong>Vendedor responsável:</strong> {salesperson.name}</p>}
+                <strong>Produtos da venda</strong>
+                {sale.items?.length ? <ul>{sale.items.map((item, index) =>
+                  <li key={`${item.product_id}-${index}`}>{item.name} · Qtd. {item.quantity}</li>
+                )}</ul> : <p>Produtos indisponíveis no registro da venda.</p>}
+              </td></tr>}
+            </Fragment>;
+          })}
+          {!selectedSales.length && <tr><td colSpan={5}>{selectedMovements.some(m => m.kind === 'venda')
+            ? 'Os detalhes das vendas deste caixa estão indisponíveis.'
+            : 'Nenhuma venda registrada neste caixa.'}</td></tr>}
         </tbody></table></div>
         {selected.history_complete !== false && <>
         <div className="cash-summary"><div><small>Troco inicial</small><strong>{money.format(selected.opening_amount)}</strong></div>
@@ -334,7 +368,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         </div>
         <p>O líquido em dinheiro inclui sangrias e suprimentos. Faturado é valor a receber e não compõe o dinheiro do caixa.</p>
         <p>O total do dia soma as vendas de hoje do operador nesta filial, incluindo faturado e descontando estornos e devoluções do dia. Não inclui troco inicial, sangrias ou suprimentos.</p>
-        <button className="rma-advance-btn" onClick={() => { try { printCashReport(selected, selectedMovements, branchName, timeZone); } catch (e) { setError(pdvErrorMessage(e)); } }}><Printer size={14} /> Imprimir relatório</button>
+        <button className="rma-advance-btn" onClick={() => { try { printCashReport(selected, selectedMovements, branchName, timeZone, allSales); } catch (e) { setError(pdvErrorMessage(e)); } }}><Printer size={14} /> Imprimir relatório</button>
         </>}
         <div className="stock-table-wrap"><table className="rma-table"><thead><tr><th>Data</th><th>Tipo</th><th>Colaborador</th><th>Pagamento</th><th>Valor</th><th>Motivo / pedido</th></tr></thead><tbody>
           {selectedMovements.length ? selectedMovements.map(m => <tr key={m.id}><td>{new Date(m.created_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)}</td><td>{m.kind}</td><td>{m.performed_by_name || 'Não registrado'}</td><td>{cashPaymentLabels[m.payment_method] ?? m.payment_method}</td><td>{money.format(m.amount)}</td><td>{m.reason}{m.sale_id && ` · #${m.sale_id.slice(0, 8).toUpperCase()}`}</td></tr>) : <tr><td colSpan={6}>Nenhuma movimentação.</td></tr>}
