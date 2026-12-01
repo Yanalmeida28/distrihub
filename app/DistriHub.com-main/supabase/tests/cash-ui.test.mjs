@@ -10,7 +10,8 @@ import TestRenderer, { act } from 'react-test-renderer';
 import ts from '../../node_modules/typescript/lib/typescript.js';
 const require=createRequire(import.meta.url);
 const compile=source=>ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020}}).outputText;
-const cash={};vm.runInNewContext(compile(await readFile(new URL('../../src/lib/cashRegister.ts',import.meta.url),'utf8')),{exports:cash,Intl,Date,require:()=>businessTimeHelpers});
+const printWindow = { open: () => null };
+const cash={};vm.runInNewContext(compile(await readFile(new URL('../../src/lib/cashRegister.ts',import.meta.url),'utf8')),{exports:cash,Intl,Date,window:printWindow,require:()=>businessTimeHelpers});
 const overview = {};
 vm.runInNewContext(compile(await readFile(new URL('../../src/components/partner/CashOverview.tsx', import.meta.url), 'utf8')), {
  exports: overview, Date, require: name => name === '../../lib/adminDashboard' ? businessTimeHelpers : name === '../../lib/cashRegister' ? cash
@@ -233,4 +234,60 @@ test('storage access failure cannot leave cash locked in flight or send a financ
  await act(async()=>submit(renderer.root.findByType('form')));
  assert.match(rendered(),/Armazenamento bloqueado/);assert.equal(h.calls.filter(call=>call.name==='mutate_partner_cash_register').length,0);
  assert.equal(button('Abrir caixa').props.disabled,false);
+});
+
+test('printed cash report lists the saved products once for each sale and keeps each payment movement', async () => {
+ const printed = [];
+ let prints = 0;
+ printWindow.open = () => ({
+  document: {
+   documentElement: {},
+   head: { append() {} },
+   body: { append(node) { printed.push(node.textContent); } },
+   createElement: () => ({}),
+  },
+  focus() {},
+  print() { prints++; },
+ });
+ const movement = (sale_id, payment_method, amount, options = {}) => ({
+  id: randomUUID(), session_id: employeeSession.id, kind: 'venda', sale_id, payment_method, amount,
+  created_at: '2026-12-01T12:06:24Z', reason: 'Venda finalizada', performed_by_name: 'Operadora',
+  ...options,
+ });
+ const sale = { id: 'venda-1', sale_number: 42, branch_id: 'branch', items: [
+  { name: 'Cabo USB', quantity: 2 }, { name: 'Fonte 20 W', quantity: 1 },
+ ] };
+ try {
+  await harness({
+   snapshot: {
+    actor_key: 'owner', can_manage: true, can_view_overview: true, sessions: [ownerSession, employeeSession],
+    movements: [
+     movement(sale.id, 'pix', 55), movement(sale.id, 'cartao', 20),
+     movement('sem-itens', 'dinheiro', 5), movement('outra-filial', 'pix', 10),
+     movement('outro-caixa', 'pix', 99, { session_id: ownerSession.id }),
+    ],
+    sales: [
+     sale, { id: 'sem-itens', branch_id: 'branch', items: [] },
+     { id: 'outro-caixa', branch_id: 'branch', items: [{ name: 'Produto de outro caixa', quantity: 1 }] },
+    ],
+   },
+   props: { sales: [{ id: 'outra-filial', branch_id: 'outra', items: [{ name: 'Produto de outra filial', quantity: 1 }] }] },
+  });
+  const overview = renderer.root.findByProps({ 'aria-label': 'Visão geral dos caixas' });
+  const row = overview.findAllByType('tr').find(entry => entry.findAllByType('td').some(cell => cell.children.includes('Funcionário')));
+  await act(async () => row.findByType('button').props.onClick());
+  await act(async () => button(' Imprimir relatório').props.onClick());
+  const output = printed.join('\n').replace(/\s/g, ' ');
+  assert.match(output, /PIX \| R\$ 55,00/);
+  assert.match(output, /Cartão \| R\$ 20,00/);
+  assert.match(output, /Finalizado por: Operadora \| Venda #42/);
+  assert.equal(output.match(/Venda #42/g)?.length, 2);
+  assert.equal(output.match(/Cabo USB · Qtd\. 2/g)?.length, 1);
+  assert.match(output, /Fonte 20 W · Qtd\. 1/);
+  assert.equal(output.match(/Produtos indisponíveis no registro da venda/g)?.length, 2);
+  assert.doesNotMatch(output, /Produto de outra filial|Produto de outro caixa/);
+  assert.equal(prints, 1);
+ } finally {
+  printWindow.open = () => null;
+ }
 });

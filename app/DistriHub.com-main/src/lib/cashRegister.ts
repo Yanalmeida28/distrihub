@@ -1,3 +1,4 @@
+import type { PartnerSale } from '../types';
 import { adminBusinessDay, businessTimeZone } from './adminDashboard';
 export interface CashSession {
   history_complete?: boolean;
@@ -95,17 +96,25 @@ export function cashDaySalesTotal(movements: CashMovement[], sessions: CashSessi
     .reduce((sum, movement) => sum + (movement.kind === 'venda' ? 1 : -1) * Math.round(Number(movement.amount) * 100), 0) / 100;
 }
 
-export function printCashReport(session: CashSession, movements: CashMovement[], branchName: string, timeZone?: string) {
+export function printCashReport(
+  session: CashSession,
+  movements: CashMovement[],
+  branchName: string,
+  timeZone?: string,
+  sales: readonly Pick<PartnerSale, 'id' | 'branch_id' | 'sale_number' | 'items'>[] = [],
+) {
   const popup = window.open('', '_blank', 'width=600,height=750');
   if (!popup) throw new Error('Permita pop-ups para imprimir o relatório.');
   const doc = popup.document;
   doc.title = 'Fechamento de caixa';
   doc.documentElement.lang = 'pt-BR';
   const style = doc.createElement('style');
-  style.textContent = 'body{font:14px Arial;color:#000;padding:16px}p{white-space:pre-wrap} @media print{button{display:none}}';
+  style.textContent = 'body{font:14px Arial;color:#000;padding:16px}p{white-space:pre-wrap;overflow-wrap:anywhere} @media print{button{display:none}}';
   doc.head.append(style);
   const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const totals = session.closing_totals ?? cashTotals(movements);
+  const salesById = new Map(sales.filter(sale => sale.branch_id === session.branch_id).map(sale => [sale.id, sale]));
+  const listedSales = new Set<string>();
   const lines = [
     'RELATÓRIO DE CAIXA', `Filial: ${branchName}`, `Operador: ${session.operator_name}`,
     `Abertura: ${new Date(session.opened_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)}`,
@@ -116,7 +125,22 @@ export function printCashReport(session: CashSession, movements: CashMovement[],
     ...(session.closed_at ? [`Dinheiro contado: ${currency.format(session.counted_amount ?? 0)}`, `Diferença: ${currency.format(session.difference ?? 0)}`] : []),
     ...(session.notes ? [`Observações: ${session.notes}`] : []),
     '', 'MOVIMENTAÇÕES',
-    ...movements.map(m => `${new Date(m.created_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)} | ${m.kind} | ${cashPaymentLabels[m.payment_method] ?? m.payment_method} | ${currency.format(m.amount)} | ${m.reason} | Finalizado por: ${m.performed_by_name || 'Não registrado'}`),
+    ...movements.map(m => {
+      const date = new Date(m.created_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined);
+      const line = `${date} | ${m.kind} | ${cashPaymentLabels[m.payment_method] ?? m.payment_method} | ${currency.format(m.amount)} | ${m.reason} | Finalizado por: ${m.performed_by_name || 'Não registrado'}`;
+      if (m.kind !== 'venda' || !m.sale_id) return line;
+
+      const sale = salesById.get(m.sale_id);
+      const number = sale?.sale_number ?? m.sale_id.slice(0, 8).toUpperCase();
+      const saleLine = `${line} | Venda #${number}`;
+      if (listedSales.has(m.sale_id)) return saleLine;
+
+      listedSales.add(m.sale_id);
+      const items = sale?.items?.map(item => `  • ${item.name} · Qtd. ${item.quantity}`);
+      return items?.length
+        ? [saleLine, '  Produtos:', ...items].join('\n')
+        : `${saleLine}\n  Produtos indisponíveis no registro da venda.`;
+    }),
   ];
   for (const text of lines) { const p = doc.createElement('p'); p.textContent = text; doc.body.append(p); }
   const button = doc.createElement('button');
