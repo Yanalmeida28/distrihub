@@ -21,6 +21,11 @@ test('each plan includes its own guides, Basic includes service orders and advan
  assert.ok(ids('basico').includes('os'));
  assert.ok(!ids('profissional').includes('marca-enterprise'));
  assert.ok(ids('enterprise').includes('marca-enterprise'));
+ for(const id of ['tema-painel','personalizacao']){
+  assert.ok(!ids('basico').includes(id));
+  assert.ok(ids('profissional').includes(id));
+  assert.ok(ids('enterprise').includes(id));
+ }
  for(const id of ['financeiro','estoque','rma','fiscal','entregas']){assert.ok(!ids('basico').includes(id));assert.ok(ids('profissional').includes(id));assert.ok(ids('enterprise').includes(id));}
  for(const plan of ['basico','profissional','enterprise']){assert.ok(ids(plan).includes('etiquetas'));assert.ok(ids(plan).includes('acesso'));}
  assert.ok(guides.filterHelpGuides(guides.helpPlanFeatures.basico,'codigo de barras').some(g=>g.id==='etiquetas'));
@@ -55,7 +60,7 @@ test('plan explanations show their standard limits and only list the effective f
   await act(async()=>r.root.findByProps({'aria-label':'Plano dos guias de ajuda'}).props.onChange({target:{value:'profissional'}}));
   assert.match(output(),/3 filiais/);assert.match(output(),/5 por filial/);assert.match(resources(),/Inteligência Empresarial|Fiscal/);
   await act(async()=>r.root.findByProps({'aria-label':'Plano dos guias de ajuda'}).props.onChange({target:{value:'enterprise'}}));
-  assert.match(output(),/5 filiais/);assert.match(output(),/8 por filial/);assert.match(output(),/39,90/);assert.match(resources(),/Aba Personalização/);
+  assert.match(output(),/5 filiais/);assert.match(output(),/8 por filial/);assert.match(output(),/39,90/);assert.match(resources(),/Personalização completa/);
   await act(async()=>r.update(React.createElement(components.HelpModule,{...props,planId:'profissional',features:['cadastros']})));
   assert.doesNotMatch(resources(),/Financeiro|Fiscal|Inteligência Empresarial/);
   await act(async()=>r.update(React.createElement(components.HelpModule,{...props,planId:'profissional',features:[]})));
