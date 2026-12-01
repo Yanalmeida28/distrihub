@@ -213,11 +213,29 @@ test('owner selects employee cash and closes using the supervised endpoint with 
  assert.match(rendered(),/Caixa fechado/);
 });
 
-test('cash report shows employee sales returned by the cash RPC even if panel sales are empty',async()=>{
+test('the sale number opens products, finalizer and assigned salesperson from the cash snapshot',async()=>{
  const id=randomUUID();
- await harness({snapshot:{actor_key:'owner',sessions:[employeeSession],movements:[{id:randomUUID(),session_id:employeeSession.id,kind:'venda',payment_method:'pix',amount:50,sale_id:id,created_at:new Date().toISOString(),reason:'Venda',performed_by:'seller',performed_by_name:'Ana Vendedora'}],sales:[{id,sale_number:123,customer_name:'Cliente do funcionário',status:'concluida',total:50}],can_manage:true,can_view_overview:true}});
- assert.match(rendered(),/Cliente do funcionário/);assert.match(rendered(),/123/);
- assert.match(rendered(),/Finalizado por/);assert.match(rendered(),/Ana Vendedora/);
+ await harness({
+  snapshot:{
+   actor_key:'owner',sessions:[employeeSession],
+   movements:[{id:randomUUID(),session_id:employeeSession.id,kind:'venda',payment_method:'pix',amount:50,sale_id:id,created_at:new Date().toISOString(),reason:'Venda',performed_by:'cashier',performed_by_name:'Ana Operadora'}],
+   sales:[{id,sale_number:123,customer_name:'Cliente do funcionário',status:'concluida',total:50,salesperson_id:'seller',items:[{product_id:'cabo',name:'Cabo USB',quantity:2}]}],
+   can_manage:true,can_view_overview:true,
+  },
+  props:{salespeople:[{id:'seller',name:'Bruno Vendedor'}]},
+ });
+ const details=()=>renderer.root.findByProps({'aria-label':'Detalhes da venda #123'});
+ assert.match(rendered(),/Cliente do funcionário|Ana Operadora/);
+ assert.equal(details().props['aria-expanded'],false);
+ assert.doesNotMatch(rendered(),/Cabo USB/);
+ await act(async()=>details().props.onClick());
+ assert.equal(details().props['aria-expanded'],true);
+ assert.match(rendered(),/Produtos da venda/);
+ assert.match(rendered(),/Cabo USB.*Qtd\..*2/);
+ assert.match(rendered(),/Vendedor responsável.*Bruno Vendedor/);
+ await act(async()=>details().props.onClick());
+ assert.equal(details().props['aria-expanded'],false);
+ assert.doesNotMatch(rendered(),/Cabo USB/);
 });
 
 test('shared cashier history shows the finalizer without presenting partial movements as complete cash totals',async()=>{
