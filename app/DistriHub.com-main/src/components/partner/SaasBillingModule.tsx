@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { mercadoPagoCheckoutUrl, saasInvoiceLabels, saasStatusLabels } from '../../lib/saas';
-import { useSaasSubscription } from '../../hooks/useSaasSubscription';
+import type { useSaasSubscription } from '../../hooks/useSaasSubscription';
 import { money } from '../../utils';
 import { DeviceSessions } from './DeviceSessions';
 
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString('pt-BR') : '—';
-export function SaasBillingModule({ companyId, onChanged }: { companyId: string; onChanged?: () => void }) {
-  const { subscription, error, loading, refresh } = useSaasSubscription(companyId);
+export function SaasBillingModule({ companyId, saas }: { companyId: string; saas: ReturnType<typeof useSaasSubscription> }) {
+  const { subscription, error, loading, refresh } = saas;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [cancelConfirm, setCancelConfirm] = useState(false);
@@ -21,7 +21,7 @@ export function SaasBillingModule({ companyId, onChanged }: { companyId: string;
       const { error: failure } = await supabase.rpc('request_saas_extra_branches', { p_extra_branches: count });
       if (failure) throw failure;
       setMessage('Solicitação enviada ao Super Admin. Nenhuma cobrança ou liberação foi feita.');
-      await refresh(); onChanged?.();
+      await refresh();
     } catch (failure) { setMessage(failure instanceof Error ? failure.message : 'Não foi possível solicitar filiais.'); }
     finally { setBusy(false); }
   }
@@ -51,7 +51,7 @@ export function SaasBillingModule({ companyId, onChanged }: { companyId: string;
       if (cancelError) throw cancelError;
       setCancelConfirm(false);
       setMessage('Renovação cancelada. O período já pago permanece disponível; o cancelamento no Mercado Pago será processado.');
-      await refresh(); onChanged?.();
+      await refresh();
     } catch (failure) { setMessage(failure instanceof Error ? failure.message : 'Falha ao cancelar.'); }
     finally { setBusy(false); }
   }
@@ -91,7 +91,7 @@ export function SaasBillingModule({ companyId, onChanged }: { companyId: string;
         {subscription.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending &&
           <button className="module-submit-btn" disabled={busy} onClick={checkout}>{busy ? 'Aguarde...' : subscription.provider_status === 'authorized' ? 'Consultar pagamento no Mercado Pago' : 'Assinar com Mercado Pago'}</button>}
         {subscription.auto_renew && <button className="rma-advance-btn" disabled={busy} onClick={() => setCancelConfirm(true)}>Cancelar renovação</button>}
-        <button className="rma-advance-btn" disabled={busy || loading} onClick={() => { void refresh(); onChanged?.(); }}>Atualizar assinatura</button>
+        <button className="rma-advance-btn" disabled={busy || loading} onClick={() => void refresh()}>Atualizar assinatura</button>
       </div>
       {cancelConfirm && <div className="module-card">
         <p>Cancelar as próximas cobranças? O acesso permanece até o fim do período contratado.</p>

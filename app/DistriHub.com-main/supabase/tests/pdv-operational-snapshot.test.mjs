@@ -12,6 +12,7 @@ test('operational PDV omits historical payloads but preserves complete cross-bra
   await db.exec(await read('../migrations/20261010200046_add_rma_customer_credits.sql'));
   await db.exec(await read('../migrations/20261020220000_use_rma_credit_at_checkout.sql'));
   await db.exec(await read('../migrations/20261119212332_lean_pdv_operational_snapshot.sql'));
+  await db.exec(await read('../migrations/20261201171615_conditional_pdv_catalog.sql'));
   await db.query("INSERT INTO partner_profiles(id,account_name,business_name) VALUES($1,'Owner','Test'),($2,'Other','Test')",[owner,other]);
   await db.query("INSERT INTO partner_branches(id,user_id,name) VALUES($1,$4,'A'),($2,$4,'B'),($3,$5,'Other')",[branch,second,foreign,owner,other]);
   await db.query("INSERT INTO partner_customers(id,user_id,branch_id,name,allow_credit,credit_limit) VALUES($1,$3,$4,'Client',true,1000),($2,$3,NULL,'Shared',true,1000)",[customer,shared,owner,branch]);
@@ -31,7 +32,25 @@ test('operational PDV omits historical payloads but preserves complete cross-bra
   assert.ok(JSON.stringify(lean).length<JSON.stringify(full).length/5);
   await db.query("UPDATE partner_sales SET status='cancelada' WHERE id=$1",[open]);await db.query("UPDATE partner_invoices SET status='paga',paid_amount=amount WHERE id=$1",[invoice]);
   const updated=await get([open],[invoice]);assert.equal(updated.sales.find(s=>s.id===open).status,'cancelada');assert.equal(updated.invoices.find(i=>i.id===invoice).status,'paga');assert.equal(updated.credits.find(c=>c.customer_id===customer).used,150);
+  const conditional = async (revision, id = branch) => (await db.query(
+    'SELECT get_partner_pdv_snapshot($1,true,ARRAY[]::uuid[],ARRAY[]::uuid[],$2::text) AS value', [id, revision],
+  )).rows[0].value;
+  const initial = await conditional(null);
+  assert.deepEqual(initial.products, lean.products);
+  const unchanged = await conditional(initial.products_revision);
+  assert.equal(unchanged.products_revision, initial.products_revision);
+  assert.ok(!('products' in unchanged));
+  assert.ok(unchanged.sales.some(sale => sale.id === open && sale.status === 'cancelada'));
+  assert.deepEqual(unchanged.credits, updated.credits);
+  await db.query('UPDATE partner_products SET stock=9 WHERE id=$1', [product]);
+  const changed = await conditional(initial.products_revision);
+  assert.equal(changed.products.find(item => item.id === product).stock, 9);
+  assert.notEqual(changed.products_revision, initial.products_revision);
+  await db.query('DELETE FROM partner_products WHERE id=$1', [product]);
+  assert.deepEqual((await conditional(changed.products_revision)).products, []);
+  assert.deepEqual((await conditional(initial.products_revision, second)).products, []);
+  await assert.rejects(conditional(changed.products_revision, foreign), /Filial|filial|Acesso/);
   await assert.rejects(db.query('SELECT get_partner_pdv_snapshot($1,true,\'{}\',\'{}\')',[foreign]),/Filial|filial|Acesso/);
-  await db.exec('SET ROLE anon');await assert.rejects(db.query('SELECT get_partner_pdv_snapshot($1,true,\'{}\',\'{}\')',[branch]),/permission denied/);await db.exec('RESET ROLE');
+  await db.exec('SET ROLE anon');await assert.rejects(db.query('SELECT get_partner_pdv_snapshot($1,true,\'{}\',\'{}\')',[branch]),/permission denied/);await assert.rejects(conditional(null), /permission denied/);await db.exec('RESET ROLE');
  }finally{await db.close();}
 });

@@ -107,13 +107,12 @@ test('staff settings expose printer controls without account, password, billing 
   exports,require:dep=>{
    if(['react','react/jsx-runtime','lucide-react'].includes(dep))return require(dep);
    if(dep.endsWith('/PrinterSettings'))return {PrinterSettings:()=>React.createElement('div',{'data-printer':true})};
-   if(dep.endsWith('/useSaasSubscription'))return {useSaasSubscription:()=>({subscription:null})};
    if(dep.endsWith('/planCatalog'))return catalog;
    return {};
   },
  });
  let r;await act(async()=>{r=Renderer.create(React.createElement(exports.SettingsModule,{
-  canManageAccount:false,canManageOwnerPassword:true,user:{email:'owner@example.test'},profile:{id:'company'},
+  saas:{subscription:null},canManageAccount:false,canManageOwnerPassword:true,user:{email:'owner@example.test'},profile:{id:'company'},
   onProfileUpdate:()=>{throw Error('Unexpected profile change');},branchManagement:React.createElement('div',{'data-branches':true}),
  }));});
  try {

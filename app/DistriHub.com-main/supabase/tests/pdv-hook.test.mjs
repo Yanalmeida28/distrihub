@@ -1133,8 +1133,33 @@ test('operational PDV keeps historical cache, refreshes known closures and falls
  await act(async()=>h.current.refreshPdv('branch'));
  assert.equal(calls[0].p_operational,true);assert.equal(calls[0].p_known_sales.join(','),'open,removed');
  assert.equal(h.current.sales.find(s=>s.id==='open').status,'cancelada');assert.ok(h.current.sales.some(s=>s.id==='historical'));assert.ok(h.current.sales.some(s=>s.id==='other'));assert.ok(!h.current.sales.some(s=>s.id==='removed'));
- fallback=true;await act(async()=>h.current.refreshPdv('branch'));assert.equal(calls.length,3);assert.equal(Object.keys(calls[2]).join(','),'p_branch_id');
- denied=true;await act(async()=>assert.rejects(h.current.refreshPdv('branch'),e=>e.message==='Denied'));assert.equal(calls.length,4);
+ fallback=true;await act(async()=>h.current.refreshPdv('branch'));assert.equal(calls.length,4);assert.equal(Object.keys(calls[3]).join(','),'p_branch_id');
+ denied=true;await act(async()=>assert.rejects(h.current.refreshPdv('branch'),e=>e.message==='Denied'));assert.equal(calls.length,5);
+});
+
+test('PDV reuses a confirmed catalog only with the matching revision and branch', async () => {
+ const calls = [];
+ const product = { id:'a', user_id:'owner', branch_id:'branch', stock:8 };
+ const h = await harness({rpc:async (_name, args) => {
+  calls.push(args);
+  if (args.p_branch_id === 'other') return {data:snapshot({products:[],products_revision:'other'}),error:null};
+  if (calls.length === 1) return {data:snapshot({products:[product],products_revision:'v1'}),error:null};
+  if (calls.length === 2) {
+   const data = snapshot({products_revision:'v1'});
+   delete data.products;
+   return {data,error:null};
+  }
+  return {data:snapshot({products:[{...product,stock:7}],products_revision:'v2'}),error:null};
+ }});
+ await act(async()=>h.current.refreshPdv('branch'));
+ assert.equal(calls[0].p_products_revision,null);
+ await act(async()=>h.current.refreshPdv('branch'));
+ assert.equal(calls[1].p_products_revision,'v1');
+ assert.equal(h.current.products.find(item=>item.id==='a').stock,8);
+ await act(async()=>h.current.refreshPdv('branch'));
+ assert.equal(h.current.products.find(item=>item.id==='a').stock,7);
+ await act(async()=>h.current.refreshPdv('other'));
+ assert.equal(calls[3].p_products_revision,null);
 });
 
 test('confirmed checkout revalidates cached stock history on immediate return without downloading it in the PDV',async()=>{
