@@ -18,8 +18,24 @@ export function DeviceSessions({ companyId, onChanged }: { companyId: string; on
     if (failure) { setError(failure.message); setSessions([]); }
     else { setError(''); setSessions(Array.isArray(data) ? data : []); }
   }, [companyId]);
-  useEffect(() => { setSessions([]); void load(); const timer = window.setInterval(() => void load(), 30000);
-    return () => { invalidate(); window.clearInterval(timer); };
+  useEffect(() => {
+    setSessions([]);
+    let timer: number | undefined;
+    const refreshWhenVisible = () => {
+      window.clearInterval(timer);
+      if (document.visibilityState !== 'visible') return;
+      void load();
+      timer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') void load();
+      }, 30000);
+    };
+    refreshWhenVisible();
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      invalidate();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [load, invalidate]);
   async function revoke(id: string) {
     if (!supabase || lock.current) return;
