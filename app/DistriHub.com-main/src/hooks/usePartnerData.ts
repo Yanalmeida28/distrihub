@@ -301,6 +301,8 @@ export function usePartnerData(identity: PartnerIdentity | null, syncBranchId: s
   const saleInFlight = useRef(false);
   const pdvRequestId = useRef(0);
   const pdvReadFlight = useRef(new PartnerReadFlight());
+  const pdvCatalog = useRef<{ key: string; revision: string; products: PartnerProduct[] } | null>(null);
+  const pdvSnapshotVersion = useRef<1 | 4 | 5>(5);
   const identityScope = identity ? identity.authUserId + ':' + identity.companyUserId : '';
   const identityScopeRef = useRef(identityScope);
   identityScopeRef.current = identityScope;
@@ -309,6 +311,7 @@ export function usePartnerData(identity: PartnerIdentity | null, syncBranchId: s
     setPdvReturnCredits([]);
     setPdvSyncWarning(null);
     ++pdvRequestId.current;
+    pdvCatalog.current = null;
     try {
       setPendingSale(identityScope ? new PdvSaleAttemptStore(window.localStorage, identityScope, sessionStorage).read() : null);
     } catch (err) {
@@ -1533,23 +1536,40 @@ read('sales', (signal) => fetchAllPages((from, to) => client
     const readRevision = dataRevisionRef.current.begin(['products', 'sales', 'invoices', 'movements']);
     setPdvCredits([]);
     if (!isSupabaseConfigured || !supabase) throw new Error('Sincronização do PDV requer Supabase.');
+    const catalogKey = JSON.stringify([scope, currentIdentity.salespersonId, currentIdentity.role, branchId]);
+    const cachedCatalog = pdvCatalog.current?.key === catalogKey ? pdvCatalog.current : null;
     const { data: snapshot, error: syncError } = await pdvReadFlight.current.run(
-      JSON.stringify([scope, currentIdentity.salespersonId, branchId, knownSales, knownInvoices]), async signal => {
+      JSON.stringify([catalogKey, cachedCatalog?.revision, knownSales, knownInvoices]), async signal => {
         const run = (args: Record<string, unknown>) => {
           const query = supabase!.rpc('get_partner_pdv_snapshot', args);
           return typeof query.abortSignal === 'function' ? query.abortSignal(signal) : query;
         };
-        const result = await run({ p_branch_id: branchId, p_operational: true, p_known_sales: knownSales, p_known_invoices: knownInvoices });
-        // Support a staged deployment; never retry permission or network errors as a different operation.
-        return result.error?.code === 'PGRST202' ? run({ p_branch_id: branchId }) : result;
+        const branch = { p_branch_id: branchId };
+        const operational = { ...branch, p_operational: true, p_known_sales: knownSales, p_known_invoices: knownInvoices };
+        // During a staged rollout, fall back only when PostgREST reports a missing overload.
+        if (pdvSnapshotVersion.current === 5) {
+          const result = await run({ ...operational, p_products_revision: cachedCatalog?.revision ?? null });
+          if (result.error?.code !== 'PGRST202') return result;
+          pdvSnapshotVersion.current = 4;
+        }
+        if (pdvSnapshotVersion.current === 4) {
+          const result = await run(operational);
+          if (result.error?.code !== 'PGRST202') return result;
+          pdvSnapshotVersion.current = 1;
+        }
+        return run(branch);
       }, reusePending);
     if (syncError) throw syncError;
-    if (!snapshot || !Array.isArray(snapshot.credits) || !Array.isArray(snapshot.products)
+    const revision = typeof snapshot?.products_revision === 'string' ? snapshot.products_revision : null;
+    const products = snapshot?.products === undefined && cachedCatalog?.revision === revision
+      ? cachedCatalog?.products : snapshot?.products;
+    if (!snapshot || !Array.isArray(snapshot.credits) || !Array.isArray(products)
       || !Array.isArray(snapshot.sales) || !Array.isArray(snapshot.invoices) || !Array.isArray(snapshot.movements)) {
       throw new Error('Resposta de sincronização do PDV inválida.');
     }
-    const result = snapshot as { operational?: boolean; credits: CustomerCredit[]; return_credits?: RmaRequest[]; products: PartnerProduct[]; sales: PartnerSale[]; invoices: PartnerInvoice[]; movements: StockMovement[] };
+    const result = { ...snapshot, products } as { operational?: boolean; credits: CustomerCredit[]; return_credits?: RmaRequest[]; products: PartnerProduct[]; sales: PartnerSale[]; invoices: PartnerInvoice[]; movements: StockMovement[] };
     if (mountedRef.current && identityScopeRef.current === scope && request === pdvRequestId.current) {
+      pdvCatalog.current = revision ? { key: catalogKey, revision, products: result.products } : null;
       const mergeBranch = <T extends { branch_id?: string | null }>(old: T[], rows: T[]) =>
         [...rows, ...old.filter(row => row.branch_id !== branchId)];
       const mergeOperational = <T extends { id: string; branch_id?: string | null }>(old: T[], rows: T[], known: string[]) => {

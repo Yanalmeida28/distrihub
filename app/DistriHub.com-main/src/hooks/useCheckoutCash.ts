@@ -47,12 +47,24 @@ export function useCheckoutCash(branchId: string, operatorId: string | null, ope
   useEffect(() => {
     if (!isActive) { invalidateReads(); inFlight.current = null; return; }
     const sync = () => { void refresh().catch(() => {}); };
-    const visible = () => { if (document.visibilityState === 'visible') sync(); };
+    let lastReturn: { source: 'focus' | 'visibility'; at: number } | null = null;
+    const syncOnReturn = (source: 'focus' | 'visibility') => {
+      if (document.visibilityState !== 'visible') return;
+      const at = Date.now();
+      if (lastReturn && lastReturn.source !== source && at - lastReturn.at < 1000) {
+        lastReturn = null;
+        return;
+      }
+      lastReturn = { source, at };
+      sync();
+    };
+    const focused = () => syncOnReturn('focus');
+    const visible = () => syncOnReturn('visibility');
     sync();
-    window.addEventListener('focus', sync);
+    window.addEventListener('focus', focused);
     window.addEventListener('distrihub:cash-changed', sync);
     document.addEventListener('visibilitychange', visible);
-    return () => { invalidateReads(); inFlight.current = null; window.removeEventListener('focus', sync); window.removeEventListener('distrihub:cash-changed', sync); document.removeEventListener('visibilitychange', visible); };
+    return () => { invalidateReads(); inFlight.current = null; window.removeEventListener('focus', focused); window.removeEventListener('distrihub:cash-changed', sync); document.removeEventListener('visibilitychange', visible); };
   }, [refresh, scope, invalidateReads, isActive]);
   const assertOpen = useCallback(async (expectedSessionId?: string) => {
     const result = await refresh();

@@ -12,7 +12,7 @@ import type { PartnerProfile } from '../../types';
 import { supabase } from '../../lib/supabase';
 import { money } from '../../utils';
 import { SaasBillingModule } from './SaasBillingModule';
-import { useSaasSubscription } from '../../hooks/useSaasSubscription';
+import type { useSaasSubscription } from '../../hooks/useSaasSubscription';
 import { planCatalog, planHighlights, planIds } from '../../lib/planCatalog';
 
 type Props = {
@@ -22,7 +22,7 @@ type Props = {
   profile: PartnerProfile | null;
   onProfileUpdate: (profile: Partial<PartnerProfile>) => Promise<unknown>;
   branchManagement?: ReactNode;
-  onSubscriptionChanged?: () => void;
+  saas: ReturnType<typeof useSaasSubscription>;
 };
 
 type Plan = {
@@ -43,8 +43,7 @@ const plans: Plan[] = planIds.map(id => ({
   features: planHighlights(id),
 }));
 
-export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, onSubscriptionChanged, canManageOwnerPassword = false, canManageAccount = true }: Props) {
-  const saas = useSaasSubscription(profile?.id);
+export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, canManageOwnerPassword = false, canManageAccount = true }: Props) {
   const [accountName, setAccountName] = useState(profile?.account_name ?? '');
   const [whatsapp, setWhatsapp] = useState(profile?.whatsapp ?? '');
   const [saving, setSaving] = useState(false);
@@ -212,7 +211,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
         </div>
       </div>
 
-      {profile?.id && <SaasBillingModule companyId={profile.id} onChanged={() => { void saas.refresh(); onSubscriptionChanged?.(); }} />}
+      {profile?.id && <SaasBillingModule companyId={profile.id} saas={saas} />}
 
       {/* Plan Cards */}
       <div className="plan-cards-grid">

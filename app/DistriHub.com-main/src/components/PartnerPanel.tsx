@@ -2350,7 +2350,7 @@ export function PartnerPanel({
                 isActive={activeTab === 'administrativo'}
                 recoveries={partner.financialRecoveries}
                 recoveryError={partner.financialRecoveryError}
-                renderSettings={() => <SettingsModule canManageAccount={!isEmployeeRestricted && !pinOperator} canManageOwnerPassword={!isEmployeeRestricted && !pinOperator} user={user} profile={partner.profile} onProfileUpdate={partner.updateProfile} />}
+                renderSettings={() => <SettingsModule saas={saas} canManageAccount={!isEmployeeRestricted && !pinOperator} canManageOwnerPassword={!isEmployeeRestricted && !pinOperator} user={user} profile={partner.profile} onProfileUpdate={partner.updateProfile} />}
                 renderCadastros={renderCadastros}
                 invoices={filteredInvoices}
                 rmas={partner.rmas}
@@ -2606,7 +2606,7 @@ export function PartnerPanel({
               <SettingsModule
                 canManageAccount={!isEmployeeRestricted && !pinOperator}
                 canManageOwnerPassword={Boolean(identity && !isEmployeeRestricted && !pinOperator)}
-                onSubscriptionChanged={() => { void saas.refresh(); }}
+                saas={saas}
                 branchManagement={!isEmployeeRestricted ? <MultiStoreModule
                   branches={partner.branches}
                   selectedBranchId={effectiveBranchId || null}

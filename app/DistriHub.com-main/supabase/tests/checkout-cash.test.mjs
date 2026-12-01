@@ -7,11 +7,11 @@ import * as jsx from 'react/jsx-runtime';
 import TestRenderer, { act } from 'react-test-renderer';
 import ts from '../../node_modules/typescript/lib/typescript.js';
 
-async function compile(file, requires={}) {
+async function compile(file, requires={}, globals={}) {
   const mod={exports:{}};
   vm.runInNewContext(ts.transpileModule(await readFile(new URL(file,import.meta.url),'utf8'),{
     compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020},
-  }).outputText,{exports:mod.exports,require:name=>requires[name] ?? {},window:{addEventListener(){},removeEventListener(){}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}},Error});
+  }).outputText,{exports:mod.exports,require:name=>requires[name] ?? {},window:{addEventListener(){},removeEventListener(){}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}},Error,...globals});
   return mod.exports;
 }
 const helpers=await compile('../../src/lib/checkoutCash.ts');
@@ -38,6 +38,28 @@ test('inactive screens skip cash reads and concurrent active refreshes share one
     await act(async()=>view.update(React.createElement(Consumer,{active:false})));
     assert.equal(pending.length,1);
   } finally {act(()=>view.unmount());}
+});
+
+test('focus and visibility share the automatic cash check without skipping the next sale validation',async()=>{
+  const windowEvents=new Map(),documentEvents=new Map();
+  const events=map=>({addEventListener:(name,callback)=>map.set(name,callback),removeEventListener:name=>map.delete(name)});
+  let calls=0;
+  const hook=await compile('../../src/hooks/useCheckoutCash.ts',{
+    react:React,'../lib/supabase':{supabase:{rpc:async()=>{calls++;return {data:{actor_key:'owner',sessions:[ownerSession]},error:null};}}},
+    '../lib/checkoutCash':helpers,'../lib/pdv':{pdvErrorMessage:error=>error.message},
+  },{window:events(windowEvents),document:{...events(documentEvents),visibilityState:'visible'}});
+  let api,view;
+  function Consumer(){api=hook.useCheckoutCash('branch',null,null,'Owner','owner');return null;}
+  await act(async()=>{view=TestRenderer.create(React.createElement(Consumer));});
+  try {
+    await act(async()=>windowEvents.get('focus')());
+    await act(async()=>documentEvents.get('visibilitychange')());
+    assert.equal(calls,2);
+    await act(async()=>api.assertOpen());
+    assert.equal(calls,3);
+    await act(async()=>windowEvents.get('distrihub:cash-changed')());
+    assert.equal(calls,4);
+  } finally { await act(async()=>view.unmount()); }
 });
 
 test('checkout shares an open cash in the same branch and still prefers the current operator',()=>{
