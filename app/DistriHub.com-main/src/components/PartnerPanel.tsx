@@ -5,7 +5,7 @@ import { useSupportUnread } from '../hooks/useSupportUnread';
 import { SupportUnreadBadge } from './SupportUnreadBadge';
 import { ModuleBoundary } from './ModuleBoundary';
 import { moduleLoader } from '../lib/moduleLoading';
-import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowLeft,
@@ -365,6 +365,7 @@ export function PartnerPanel({
     catch { return ''; }
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const mobileTabHistory = useRef<Tab[]>([]);
   const mobileMenu = useSyncExternalStore(subscribeToMobileMenu, isMobileMenu, () => false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [legacySupportOpen, setLegacySupportOpen] = useState(false);
@@ -1528,10 +1529,35 @@ export function PartnerPanel({
 
   function handleTabClick(tab: Tab) {
     if (blockedTabs.includes(tab)) return;
+    if (mobileMenu && !accessLocked && tab !== activeTab && visibleTabs.some(({ id }) => id === activeTab)) {
+      mobileTabHistory.current = [...mobileTabHistory.current.slice(-19), activeTab];
+    }
     setHelpOpen(false);
     setVisitedTabs((current) => current.has(tab) ? current : new Set(current).add(tab));
     setActiveTab(tab);
     setSidebarOpen(false);
+  }
+
+  function handleMobileBack() {
+    if (sidebarOpen) {
+      setSidebarOpen(false);
+      return;
+    }
+    if (helpOpen) {
+      setHelpOpen(false);
+      return;
+    }
+    if (!accessLocked) {
+      let previous = mobileTabHistory.current.pop();
+      while (previous && (previous === activeTab || !visibleTabs.some(({ id }) => id === previous))) {
+        previous = mobileTabHistory.current.pop();
+      }
+      if (previous) {
+        setActiveTab(previous);
+        return;
+      }
+    }
+    setSidebarOpen(true);
   }
 
   function renderTab(tab: Tab, content: ReactNode, instance = '') {
@@ -1750,9 +1776,10 @@ export function PartnerPanel({
         </span>
 
         <button
+          type="button"
           className="partner-back-btn compact"
-          aria-label="Sair do app"
-          onClick={onBack}
+          aria-label="Voltar"
+          onClick={handleMobileBack}
         >
           <ArrowLeft size={18} />
         </button>
@@ -2025,8 +2052,8 @@ export function PartnerPanel({
                 onRequestPreSale={setPreSaleToCheckout}
                 onConsumePreSale={() => setPreSaleToCheckout(null)}
                 cashContext={checkoutCash}
-                onOpenCash={() => setActiveTab('caixa')}
-                onOpenOrders={() => setActiveTab('pedidos')}
+                onOpenCash={() => handleTabClick('caixa')}
+                onOpenOrders={() => handleTabClick('pedidos')}
                 onConfirmCashOperator={() => onRequestAccess('employee')}
                 canEditPrice={effectiveRole === 'gerente' || ((!isEmployeeRestricted || Boolean(pinOperator)) && effectiveRole === 'administrador') || (['vendedor','caixa','atendente'].includes(effectiveRole) && activeSalesperson?.can_edit_sale_price === true)}
                 key={`${pdvRevision}:${effectiveBranchId}`}
@@ -2095,7 +2122,7 @@ export function PartnerPanel({
                 isActive={activeTab === 'caixa'}
                 managedSessionId={managedCashSession?.id ?? null}
                 onManageSession={setManagedCashSession}
-                onGoToPdv={!blockedTabs.includes('pdv') ? () => setActiveTab('pdv') : undefined}
+                onGoToPdv={!blockedTabs.includes('pdv') ? () => handleTabClick('pdv') : undefined}
                 branchId={effectiveBranchId}
                 sales={partner.sales}
                 scopeKey={`${identity?.authUserId}:${identity?.companyUserId}:${activeSalesperson?.id ?? 'owner'}:${effectiveBranchId}`}
@@ -2119,7 +2146,7 @@ export function PartnerPanel({
                   if (lockedBranchId && sale.branch_id !== lockedBranchId) return;
                   setSelectedBranchId(sale.branch_id);
                   setPreSaleToCheckout(sale);
-                  setActiveTab('pdv');
+                  handleTabClick('pdv');
                 }}
                 onUpdateCustomer={async (id, customerId) => {
                   const { operatorId, operatorPin } = getOperatorContext();
