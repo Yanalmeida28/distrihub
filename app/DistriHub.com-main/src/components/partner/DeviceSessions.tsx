@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
 type DeviceSession = { id: string; name: string; branch_id: string | null; branch_name: string | null; last_seen: string; is_current: boolean; can_revoke: boolean };
-export function DeviceSessions({ companyId, onChanged }: { companyId: string; onChanged?: () => void }) {
+export function DeviceSessions({ companyId, onChanged, isActive = true }: { companyId: string; onChanged?: () => void; isActive?: boolean }) {
   const [sessions, setSessions] = useState<DeviceSession[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,9 +18,26 @@ export function DeviceSessions({ companyId, onChanged }: { companyId: string; on
     if (failure) { setError(failure.message); setSessions([]); }
     else { setError(''); setSessions(Array.isArray(data) ? data : []); }
   }, [companyId]);
-  useEffect(() => { setSessions([]); void load(); const timer = window.setInterval(() => void load(), 30000);
-    return () => { invalidate(); window.clearInterval(timer); };
-  }, [load, invalidate]);
+  useEffect(() => {
+    if (!isActive) return;
+    setSessions([]);
+    let timer: number | undefined;
+    const refreshWhenVisible = () => {
+      window.clearInterval(timer);
+      if (document.visibilityState !== 'visible') return;
+      void load();
+      timer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') void load();
+      }, 30000);
+    };
+    refreshWhenVisible();
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      invalidate();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [load, invalidate, isActive]);
   async function revoke(id: string) {
     if (!supabase || lock.current) return;
     lock.current = true; setBusy(true); setError('');

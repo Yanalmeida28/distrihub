@@ -1,9 +1,8 @@
-import html2canvas from 'html2canvas';
-
 export type ReceiptImage = { png: string; pixelWidth: number; pixelHeight: number };
 
 /** Render the same receipt document offscreen; never open a window or print. */
 export async function renderReceiptImage(render: (target: Window) => void, width: '58' | '80'): Promise<ReceiptImage> {
+  const { default: html2canvas } = await import('html2canvas');
   const frame = document.createElement('iframe');
   frame.title = 'Preparando cupom para impressão direta';
   frame.setAttribute('aria-hidden', 'true');

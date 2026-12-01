@@ -16,6 +16,7 @@ import type { useSaasSubscription } from '../../hooks/useSaasSubscription';
 import { planCatalog, planHighlights, planIds } from '../../lib/planCatalog';
 
 type Props = {
+  isActive?: boolean;
   canManageAccount?: boolean;
   canManageOwnerPassword?: boolean;
   user: SupabaseUser | null;
@@ -43,7 +44,7 @@ const plans: Plan[] = planIds.map(id => ({
   features: planHighlights(id),
 }));
 
-export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, canManageOwnerPassword = false, canManageAccount = true }: Props) {
+export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, isActive = true, canManageOwnerPassword = false, canManageAccount = true }: Props) {
   const [accountName, setAccountName] = useState(profile?.account_name ?? '');
   const [whatsapp, setWhatsapp] = useState(profile?.whatsapp ?? '');
   const [saving, setSaving] = useState(false);
@@ -211,7 +212,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
         </div>
       </div>
 
-      {profile?.id && <SaasBillingModule companyId={profile.id} saas={saas} />}
+      {profile?.id && <SaasBillingModule companyId={profile.id} saas={saas} isActive={isActive} />}
 
       {/* Plan Cards */}
       <div className="plan-cards-grid">
