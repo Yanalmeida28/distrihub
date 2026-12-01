@@ -160,8 +160,9 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
     assert.equal(renderer.root.findAllByProps({ 'data-help': true }).length, 0);
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Trocar operador por PIN' }).props.onClick());
     assert.deepEqual(requests, ['employee']);
+    const logouts = [];
     const unlockedProps = { accessLocked: false, pinOperator: null, user, identity, identityError: null,
-      segment: 'assistencia', onBack() {} };
+      segment: 'assistencia', onBack: () => logouts.push('logout') };
     calls.length = 0;
     await act(async () => renderer.update(React.createElement(exports.PartnerPanel, unlockedProps)));
     assert.equal(renderer.root.findAllByProps({ className: 'partner-panel sidebar-layout partner-pdv-mode' }).length, 1);
@@ -214,6 +215,20 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
     await act(async () => nav().findByProps({ 'aria-label': 'Suporte' }).props.onClick());
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Menu' }).props['aria-expanded'], false);
     assert.equal(title(), 'Suporte');
+    const back = () => renderer.root.findByProps({ 'aria-label': 'Voltar' }).props.onClick();
+    await act(async () => nav().findByProps({ 'aria-label': 'Ajuda' }).props.onClick());
+    assert.equal(renderer.root.findAllByProps({ 'data-help': true }).length, 1);
+    await act(async () => back());
+    assert.equal(renderer.root.findAllByProps({ 'data-help': true }).length, 0);
+    assert.equal(title(), 'Suporte');
+    await act(async () => back());
+    assert.equal(title(), 'Cadastros');
+    await act(async () => back());
+    assert.equal(renderer.root.findByProps({ 'aria-label': 'Menu' }).props['aria-expanded'], true);
+    await act(async () => back());
+    assert.equal(renderer.root.findByProps({ 'aria-label': 'Menu' }).props['aria-expanded'], false);
+    assert.deepEqual(logouts, []);
+    assert.deepEqual(requests, ['employee', 'owner']);
     await resize(1280);
     assert.deepEqual(groupLabels(), [['Operação', ['Cadastros']], ['Apoio', ['Suporte', 'Ajuda', 'Sincronizar']]]);
     allowedTabs = ['cadastros', 'personalizacao_profissional', 'personalizacao_basica'];
