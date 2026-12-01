@@ -30,6 +30,33 @@ let renderer;
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); renderer = null; });
 const saveButton = () => renderer.root.findAllByType('button').find(button => button.props.className === 'module-save-btn');
 
+test('professional personalization saves the logo, receipt and theme without changing advanced settings', async () => {
+  let submitted;
+  const original = { ...settings, logo_url: 'https://example.com/logo.png',
+    personalization: { panel: { theme: 'blue-glass', text_size: 'large' }, catalog: { welcome_message: 'Olá' }, pdv: { camera_scanner_enabled: true } } };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(Component,
+    { settings: original, limitedPersonalization: true, onUpdate: async value => { submitted = value; } })); });
+  assert.equal(renderer.root.findByProps({ 'aria-label': 'Aparência do painel' }).props.hidden, false);
+  assert.equal(renderer.root.findAllByProps({ 'aria-label': 'Tamanho dos textos do painel' }).length, 0);
+  assert.equal(renderer.root.findAllByProps({ 'aria-label': 'Personalização do catálogo' }).length, 0);
+  await act(async () => renderer.root.findByProps({ 'aria-label': 'Tema do painel' }).props.onChange({ target: { value: 'white' } }));
+  assert.equal(renderer.root.findByProps({ className: 'personalization-panel-preview' }).props['data-panel-theme'], 'white');
+  await act(async () => renderer.root.findAllByType('button').find(button => button.children.includes('Cupom e foto')).props.onClick());
+  assert.equal(renderer.root.findByProps({ 'aria-label': 'Personalização do cupom' }).props.hidden, false);
+  await act(async () => renderer.root.findAllByType('button').find(button => button.children.includes('Remover')).props.onClick());
+  assert.equal(renderer.root.findByProps({ type: 'file' }).props.accept, 'image/png,image/jpeg,image/webp');
+  await act(async () => renderer.root.findByProps({ 'aria-label': 'Mensagem no cabeçalho do cupom' }).props.onChange({ target: { value: 'Obrigado!' } }));
+  await act(async () => saveButton().props.onClick());
+  assert.equal(submitted.logo_url, null);
+  assert.equal(submitted.personalization.receipt.header_text, 'Obrigado!');
+  assert.equal(submitted.personalization.panel.theme, 'white');
+  assert.equal(submitted.personalization.panel.text_size, 'large');
+  assert.equal(submitted.personalization.catalog, original.personalization.catalog);
+  assert.equal(submitted.personalization.pdv, original.personalization.pdv);
+  assert.equal('banner_url' in submitted, false);
+  assert.equal('service_warranty_terms' in submitted, false);
+});
+
 test('receipt preview renders the current customization through the production renderer', async () => {
   const frame = {};
   receiptPreviews.length = 0;

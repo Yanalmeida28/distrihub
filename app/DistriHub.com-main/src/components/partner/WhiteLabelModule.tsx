@@ -8,15 +8,18 @@ import { receiptPreferences, panelPreferences, panelStyle, catalogPreferences, c
 
 type WhiteLabelModuleProps = {
   settings: StoreSettings;
+  limitedPersonalization?: boolean;
+  hasDeviceTheme?: boolean;
   selectedBranchId?: string;
   onUpdate: (settings: Partial<StoreSettings>) => Promise<unknown>;
   receiptDetails?: ReceiptDetails;
   branches?: Pick<PartnerBranch, 'id' | 'name' | 'is_active'>[];
 };
 
-export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist, receiptDetails, branches = [], selectedBranchId }: WhiteLabelModuleProps) {
+export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist, receiptDetails, branches = [], selectedBranchId, limitedPersonalization = false, hasDeviceTheme = false }: WhiteLabelModuleProps) {
   const catalogBranch = branches.find(branch => branch.id === selectedBranchId && branch.is_active);
   const [settings, setSettings] = useState(initialSettings);
+  const [editedTheme, setEditedTheme] = useState<NonNullable<StorePersonalization['panel']>['theme']>();
   const catalogHref = settings.catalog_slug && (!selectedBranchId || catalogBranch)
     ? '/catalogo?loja=' + encodeURIComponent(settings.catalog_slug) + (catalogBranch ? '&unidade=' + encodeURIComponent(catalogBranch.id) : '') : '';
   const [activeTab, setActiveTab] = useState<'painel' | 'cupom' | 'catalogo' | 'pdv'>('painel');
@@ -40,7 +43,15 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
   function updatePreference<K extends keyof StorePersonalization>(group: K, value: StorePersonalization[K]) {
     onUpdate({ personalization: { ...settings.personalization, [group]: value } });
   }
+  function changeTheme(theme: typeof panel.theme) {
+    if (limitedPersonalization) setEditedTheme(theme);
+    updatePreference('panel', { ...(limitedPersonalization ? settings.personalization?.panel : panel), theme });
+  }
   function restoreSection() {
+    if (limitedPersonalization && activeTab === 'painel') {
+      changeTheme('default');
+      return;
+    }
     const group = activeTab === 'painel' ? 'panel' : activeTab === 'cupom' ? 'receipt' : activeTab === 'catalogo' ? 'catalog' : 'pdv';
     updatePreference(group, {});
   }
@@ -82,19 +93,45 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => readImage(e, 'logo_url');
   const handleBannerChange = (e: React.ChangeEvent<HTMLInputElement>) => readImage(e, 'banner_url');
   async function handleSave() {
-    if (catalog.whatsapp_phone.trim() && !catalogWhatsappUrl(catalog.whatsapp_phone)) {
+    if (!limitedPersonalization && catalog.whatsapp_phone.trim() && !catalogWhatsappUrl(catalog.whatsapp_phone)) {
       setError('Informe um WhatsApp válido com DDD ou código do país.'); setActiveTab('catalogo'); return;
     }
     setSaving(true); setError(null); setSaved(false);
     try {
       const { logo_url, banner_url, primary_color, nav_color, receipt_footer_text, show_logo_on_receipt, show_cnpj_on_receipt, internal_notice, service_warranty_terms, catalog_slug, catalog_enabled } = settings;
-      await persist({ logo_url, banner_url, primary_color, nav_color, receipt_footer_text, show_logo_on_receipt, show_cnpj_on_receipt, internal_notice, catalog_slug, catalog_enabled, service_warranty_terms: service_warranty_terms ?? '', personalization: settings.personalization ?? {} });
+      const receiptSettings = { logo_url, receipt_footer_text, show_logo_on_receipt, show_cnpj_on_receipt };
+      await persist(limitedPersonalization
+        ? { ...receiptSettings, personalization: { ...initialSettings.personalization, receipt: settings.personalization?.receipt ?? {},
+          ...(editedTheme && { panel: { ...initialSettings.personalization?.panel, theme: editedTheme } }) } }
+        : { ...receiptSettings, banner_url, primary_color, nav_color, internal_notice, catalog_slug, catalog_enabled, service_warranty_terms: service_warranty_terms ?? '', personalization: settings.personalization ?? {} });
       setDirty(false);
+      setEditedTheme(undefined);
       setSaved(true);
     } catch (cause) {
       setError(cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : 'Não foi possível salvar. Tente novamente.');
     } finally { setSaving(false); }
   }
+
+  const companyLogo = (
+    <div className="module-card">
+      <div className="module-card-title"><ImagePlus size={16} /> {limitedPersonalization ? 'Foto ou logotipo da empresa' : 'Logotipo da Loja'}</div>
+      <div className="upload-area">
+        {logoPreview ? (
+          <div className="upload-preview">
+            <img src={logoPreview} alt={limitedPersonalization ? 'Foto ou logotipo da empresa' : 'Logo'} />
+            <button type="button" onClick={() => onUpdate({ logo_url: null })}>Remover</button>
+          </div>
+        ) : (
+          <label className="upload-placeholder">
+            <Upload size={28} />
+            <span>{limitedPersonalization ? 'Enviar foto ou logotipo' : 'Clique para enviar o logotipo'}</span>
+            <small>PNG, JPG ou WebP · até 2 MB</small>
+            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoChange} hidden />
+          </label>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="panel-module personalization-module">
@@ -103,18 +140,21 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
         <span className="module-icon"><Wand2 size={20} /></span>
         <div>
           <h3>Personalização da Loja</h3>
-          <p>Ajuste o painel, o catálogo, o PDV e a impressão</p>
-          <p>As configurações visuais são compartilhadas por todas as filiais da empresa. Os links de catálogo abaixo selecionam os produtos de cada unidade.</p>
+          <p>{limitedPersonalization ? 'Escolha o tema da empresa e personalize a foto e o cupom não fiscal.' : 'Ajuste o painel, o catálogo, o PDV e a impressão'}</p>
+          {!limitedPersonalization && <p>As configurações visuais são compartilhadas por todas as filiais da empresa. Os links de catálogo abaixo selecionam os produtos de cada unidade.</p>}
         </div>
       </div>
 
+      {!limitedPersonalization &&
       <label className="personalization-text-field">Fuso do dia comercial<select aria-label="Fuso do dia comercial" value={settings.personalization?.business_time_zone ?? ''} onChange={e => updatePreference('business_time_zone', e.target.value || undefined)}><option value="">Manter comportamento atual</option><option value="America/Manaus">Manaus (America/Manaus)</option><option value="America/Sao_Paulo">Brasília (America/Sao_Paulo)</option></select></label>
+      }
       <nav className="personalization-tabs" aria-label="Seções de personalização">
-        {([{ id: 'painel', label: 'Painel' }, { id: 'cupom', label: 'Cupom e termos' }, { id: 'catalogo', label: 'Catálogo' }, { id: 'pdv', label: 'PDV' }] as const).map(tab => (
+        {([{ id: 'painel', label: 'Painel' }, { id: 'cupom', label: limitedPersonalization ? 'Cupom e foto' : 'Cupom e termos' }, { id: 'catalogo', label: 'Catálogo' }, { id: 'pdv', label: 'PDV' }] as const)
+          .filter(tab => !limitedPersonalization || tab.id === 'painel' || tab.id === 'cupom').map(tab => (
           <button key={tab.id} type="button" className={activeTab === tab.id ? 'active' : ''} aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>
         ))}
       </nav>
-      <section hidden={activeTab !== 'pdv'} aria-label="Personalização do PDV">
+      {!limitedPersonalization && <section hidden={activeTab !== 'pdv'} aria-label="Personalização do PDV">
         <div className="module-card">
           <div className="module-card-title">Leitor de código de barras</div>
           <div className="print-toggle-list">
@@ -140,31 +180,35 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
           </div>
           <p className="otp-description">As opções são independentes e podem ficar ativadas ao mesmo tempo. A câmera abre pelo botão no campo de busca do PDV, solicita permissão e usa a câmera traseira; requer acesso ao site por HTTPS. Cadastre o código no SKU do produto.</p>
         </div>
-      </section>
+      </section>}
       <section hidden={activeTab !== 'painel'} aria-label="Aparência do painel">
         <div className="module-card">
           <div className="module-card-title"><Palette size={16} /> Aparência do painel</div>
           <div className="personalization-fields">
             <label>Tema do painel
-              <select aria-label="Tema do painel" value={panel.theme} onChange={event => updatePreference('panel', { ...panel, theme: event.target.value as typeof panel.theme })}>
+              <select aria-label="Tema do painel" value={panel.theme} onChange={event => changeTheme(event.target.value as typeof panel.theme)}>
                 <option value="default">Padrão</option>
                 <option value="blue-glass">Azul vidro</option>
                 <option value="white">Fundo branco</option>
               </select>
             </label>
+            {!limitedPersonalization && <>
             <label>Tamanho dos textos<select aria-label="Tamanho dos textos do painel" value={panel.text_size} onChange={e => updatePreference('panel', { ...panel, text_size: e.target.value as typeof panel.text_size })}><option value="normal">Normal</option><option value="large">Grande</option><option value="extra-large">Extra grande</option></select></label>
             <label>Espaçamento<select aria-label="Espaçamento do painel" value={panel.density} onChange={e => updatePreference('panel', { ...panel, density: e.target.value as typeof panel.density })}><option value="comfortable">Confortável</option><option value="compact">Compacto</option></select></label>
             <label>Cantos dos cartões e botões<select aria-label="Cantos do painel" value={panel.corners} onChange={e => updatePreference('panel', { ...panel, corners: e.target.value as typeof panel.corners })}><option value="standard">Padrão</option><option value="rounded">Mais arredondados</option><option value="square">Mais retos</option></select></label>
+            </>}
           </div>
           <div className="personalization-panel-preview" data-panel-theme={panel.theme} style={{ ...storeTheme(settings.primary_color, settings.nav_color), ...panelStyle(panel) } as React.CSSProperties}>
             <strong>Prévia do painel</strong><div className="personalization-preview-card">Entradas <b>R$ 1.250,00</b></div>
             <div className="personalization-preview-row"><span>Produto de exemplo</span><strong>R$ 100,00</strong></div>
             <button type="button" disabled>Botão de exemplo</button>
           </div>
-          <p className="otp-description">As opções ajustam textos de formulários e tabelas, espaçamento dos cartões e cantos do painel.</p>
+          <p className="otp-description">{limitedPersonalization ? 'O tema salvo vale para o painel da empresa em todas as filiais.' : 'As opções ajustam textos de formulários e tabelas, espaçamento dos cartões e cantos do painel.'}</p>
+          {hasDeviceTheme && <p className="otp-description">Para aplicar o tema da empresa também neste navegador, selecione Usar tema da empresa em Configurações → Aparência neste aparelho.</p>}
         </div>
       </section>
       <section hidden={activeTab !== 'cupom'} aria-label="Personalização do cupom">
+        {limitedPersonalization && companyLogo}
         <div className="personalization-receipt-grid">
           <div className="module-card">
             <div className="module-card-title"><Printer size={16} /> Formato do cupom</div>
@@ -198,7 +242,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
         />
       </div>
 
-      <div className="module-card">
+      {!limitedPersonalization && <div className="module-card">
         <label className="module-card-title" htmlFor="service-warranty-terms">Termo de Garantia de Serviços</label>
         <p className="otp-description">Informe os prazos, a cobertura e as condições de garantia dos serviços prestados. Este termo será exibido nas Ordens de Serviço.</p>
         <textarea
@@ -209,7 +253,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
           placeholder="Digite o termo de garantia dos serviços da sua loja..."
           rows={6}
         />
-      </div>
+      </div>}
 
       <div className="module-card">
         <div className="module-card-title">Opções de Impressão</div>
@@ -235,26 +279,10 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
       </div>
 
       </section>
+      {!limitedPersonalization && <>
       <section hidden={activeTab !== 'catalogo'} aria-label="Personalização do catálogo">
       <div className="module-grid two-col">
-        <div className="module-card">
-          <div className="module-card-title"><ImagePlus size={16} /> Logotipo da Loja</div>
-          <div className="upload-area">
-            {logoPreview ? (
-              <div className="upload-preview">
-                <img src={logoPreview} alt="Logo" />
-                <button onClick={() => { onUpdate({ logo_url: null }); }}>Remover</button>
-              </div>
-            ) : (
-              <label className="upload-placeholder">
-                <Upload size={28} />
-                <span>Clique para enviar o logotipo</span>
-                <small>PNG, JPG ou WebP • até 2MB</small>
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoChange} hidden />
-              </label>
-            )}
-          </div>
-        </div>
+        {companyLogo}
 
         <div className="module-card">
           <div className="module-card-title"><ImagePlus size={16} /> Banner do Catálogo Público</div>
@@ -309,6 +337,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
           rows={3}
         />
       </div>
+      </>}
 
       {reading && <p role="status">Preparando imagem...</p>}
       {error && <p role="alert" className="otp-error-msg">{error}</p>}

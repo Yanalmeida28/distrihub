@@ -110,3 +110,29 @@ test('personalization remains isolated by owner and rejects non-object preferenc
   await login(null,'authenticated');
   await assert.rejects(sql("SELECT read_public_store_catalog('loja-teste')"),/Não autenticado/);
 });
+
+test('professional accounts can save supported themes alongside receipt and logo but cannot alter advanced panel settings', async () => {
+  await login(null, 'postgres');
+  await db.exec(`CREATE OR REPLACE FUNCTION public.partner_has_saas_access(company uuid, feature text)
+    RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT auth.uid() = company AND (feature = 'personalizacao_basica'
+      OR (feature = 'personalizacao_profissional' AND current_setting('test.branding', true) = 'true'))
+    $$;`);
+  await db.exec(await read('../migrations/20261201060938_professional_panel_theme.sql'));
+  const saveTheme = theme => sql(`UPDATE store_settings_v2 SET
+    personalization=jsonb_set(personalization,'{panel,theme}',to_jsonb($2::text)),
+    logo_url='https://example.com/logo.png',receipt_footer_text='Obrigado!'
+    WHERE user_id=$1 RETURNING personalization, logo_url, receipt_footer_text`, [owner, theme]);
+  await login(owner);
+  await assert.rejects(saveTheme('white'), /Enterprise/);
+  await login(owner, 'authenticated', true);
+  for (const theme of ['white', 'blue-glass', 'default']) {
+    const { rows: [row] } = await saveTheme(theme);
+    assert.deepEqual(row.personalization.panel, { theme, text_size: 'large' });
+    assert.equal(row.logo_url, 'https://example.com/logo.png');
+    assert.equal(row.receipt_footer_text, 'Obrigado!');
+  }
+  await assert.rejects(saveTheme('unsupported'), /Tema do painel inválido/);
+  await assert.rejects(sql("UPDATE store_settings_v2 SET personalization=jsonb_set(personalization,'{panel}','{\"theme\":\"white\"}') WHERE user_id=$1", [owner]), /Enterprise/);
+  await assert.rejects(sql("UPDATE store_settings_v2 SET personalization=personalization-'catalog' WHERE user_id=$1", [owner]), /Enterprise/);
+});
