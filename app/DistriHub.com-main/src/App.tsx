@@ -18,18 +18,6 @@ type View = 'hub' | 'partner' | 'auth' | 'admin' | 'super-admin';
 
 type SavedPanelAppearance = { scope: string; preferences?: Partial<PanelPreferences> };
 const panelAppearanceStorageKey = 'distrihub:panel-appearance';
-const themePilotCompany = 'b9e98e0f-5625-452f-b7f7-48a264234822';
-const deviceThemeKey = `distrihub:device-white-theme:${themePilotCompany}`;
-const deviceThemeLabels = { white: 'Fundo Branco', 'blue-glass': 'Azul Vidro' } as const;
-type DeviceTheme = keyof typeof deviceThemeLabels;
-
-function readDeviceTheme(): DeviceTheme | undefined {
-  try {
-    const value = localStorage.getItem(deviceThemeKey);
-    return value === 'white' || value === 'blue-glass' ? value : undefined;
-  } catch { return undefined; }
-}
-
 function readSavedPanelAppearance(): SavedPanelAppearance | undefined {
   try {
     const saved = JSON.parse(sessionStorage.getItem(panelAppearanceStorageKey) ?? 'null');
@@ -73,54 +61,14 @@ function AppContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const [savedPanelAppearance, setSavedPanelAppearance] = useState(readSavedPanelAppearance);
   const accountScope = auth.identity ? `${auth.identity.authUserId}:${auth.identity.companyUserId}` : null;
   const companyUserId = auth.identity?.companyUserId;
-  const themePilot = Boolean(accountScope && companyUserId === themePilotCompany);
-  const [deviceTheme, setDeviceTheme] = useState(readDeviceTheme);
-  const [themePreview, setThemePreview] = useState<{ scope: string | null; theme: DeviceTheme }>();
-  const [deviceThemeError, setDeviceThemeError] = useState('');
-  const previewTheme = themePilot && themePreview?.scope === accountScope ? themePreview.theme : undefined;
-  const localPanelTheme = themePilot ? previewTheme ?? deviceTheme : undefined;
   const savedForAccount = accountScope && savedPanelAppearance?.scope === accountScope ? savedPanelAppearance.preferences : undefined;
   const cachedPanelPreferences = accountScope && panelAppearance?.scope === accountScope ? panelAppearance.preferences : savedForAccount;
-  const panelTheme = localPanelTheme ?? (accountScope && panelAppearance?.scope === accountScope
+  const panelTheme = accountScope && panelAppearance?.scope === accountScope
     ? panelPreferences(panelAppearance.preferences).theme
-    : cachedPanelPreferences?.theme ?? cachedPanelPreferences?.financial_theme);
+    : cachedPanelPreferences?.theme ?? cachedPanelPreferences?.financial_theme;
   const startupTheme = !auth.passwordRecovery && savedPanelAppearance && (
     !sessionUserId || (accountScope ? savedPanelAppearance.scope === accountScope : savedPanelAppearance.scope.startsWith(sessionUserId + ':'))
   ) ? savedPanelAppearance.preferences?.theme : undefined;
-
-  function saveDeviceTheme(theme?: DeviceTheme) {
-    setDeviceThemeError('');
-    try {
-      if (theme) localStorage.setItem(deviceThemeKey, theme);
-      else localStorage.removeItem(deviceThemeKey);
-      setDeviceTheme(theme);
-      setThemePreview(undefined);
-    } catch {
-      setDeviceThemeError('O navegador não permitiu salvar a preferência neste aparelho.');
-    }
-  }
-
-  const deviceAppearance = themePilot ? (
-    <section className="module-card settings-account-card" aria-labelledby="device-appearance-title">
-      <h3 id="device-appearance-title">Aparência neste aparelho</h3>
-      <p>{previewTheme ? `${deviceThemeLabels[previewTheme]} em teste. Navegue pelo painel e volte aqui para salvar.` :
-        deviceTheme ? `${deviceThemeLabels[deviceTheme]} salvo neste navegador.` : 'Escolha um tema para experimentar neste navegador.'}</p>
-      <div className="action-row">
-        {previewTheme ? <>
-          <button type="button" className="module-submit-btn" onClick={() => saveDeviceTheme(previewTheme)}>Salvar tema</button>
-          <button type="button" className="partner-secondary-btn" onClick={() => { setThemePreview(undefined); setDeviceThemeError(''); }}>Voltar ao tema anterior</button>
-        </> : <>
-          {(Object.keys(deviceThemeLabels) as DeviceTheme[]).filter(theme => theme !== deviceTheme).map(theme =>
-            <button key={theme} type="button" className="partner-secondary-btn" onClick={() => {
-              setDeviceThemeError('');
-              setThemePreview({ scope: accountScope, theme });
-            }}>Experimentar {deviceThemeLabels[theme]}</button>)}
-          {deviceTheme && <button type="button" className="partner-secondary-btn" onClick={() => saveDeviceTheme()}>Usar tema da empresa</button>}
-        </>}
-      </div>
-      {deviceThemeError && <p role="alert">{deviceThemeError}</p>}
-    </section>
-  ) : undefined;
 
   useEffect(() => {
     if (!panelAppearance || panelAppearance.scope !== accountScope) return;
@@ -164,8 +112,6 @@ function AppContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
     catch { /* The session has already been terminated. */ }
     setSavedPanelAppearance(undefined);
     setPanelAppearance(undefined);
-    setThemePreview(undefined);
-    setDeviceThemeError('');
     setPartnerInitialTab(undefined);
     setSuperAdminUnlocked(false);
     setSessionAccess(null);
@@ -327,8 +273,6 @@ function AppContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
             key={`${auth.user?.id}:${accessLocked ? 'locked' : pinOperator?.id ?? 'owner'}:${pinOperator?.branchId ?? 'all'}`}
             accessLocked={accessLocked}
             cachedPanelPreferences={cachedPanelPreferences}
-            localPanelTheme={localPanelTheme}
-            deviceAppearance={deviceAppearance}
             onPanelPreferencesLoaded={setPanelAppearance}
             pinOperator={pinOperator}
             onRequestAccess={onRequestAccess}
