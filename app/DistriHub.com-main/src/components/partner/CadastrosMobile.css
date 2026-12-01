@@ -105,6 +105,31 @@
   }
 }
 
+@media (width >= 768px) {
+  .partner-panel .cadastros-scope .category-browser-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .partner-panel .cadastros-scope .category-browser-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: 12px;
+    max-height: clamp(12rem, 45vh, 25rem);
+  }
+
+  .partner-panel .cadastros-scope .category-browser-select svg {
+    flex-shrink: 0;
+  }
+
+  .partner-panel .cadastros-scope .category-browser-delete {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .partner-panel .cadastros-scope .category-browser-hint {
+    margin: 0;
+  }
+}
+
 @media (width < 768px) {
   .partner-panel .cadastros-scope .category-browser-list {
     grid-template-columns: minmax(0, 1fr);
