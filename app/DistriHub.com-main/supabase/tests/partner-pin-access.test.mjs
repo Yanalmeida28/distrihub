@@ -85,10 +85,29 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
   let subscription = null;
   let width = 1280;
   const mediaListeners = new Set();
+  const listeners = new Map();
+  let installed = false;
+  let interactions = false;
+  let pushes = 0;
+  let forwards = 0;
+  let forwardState = null;
   const window = {
-    addEventListener() {}, removeEventListener() {},
+    history: {
+      state: null,
+      pushState(value) { this.state = value; forwardState = value; pushes++; },
+      forward() {
+        this.state = forwardState;
+        forwards++;
+        for (const callback of [...listeners.get('popstate')]) callback({ state: this.state });
+      },
+    },
+    addEventListener(name, callback) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(callback); },
+    removeEventListener(name, callback) { listeners.get(name)?.delete(callback); },
     matchMedia: query => ({
-      get matches() { return query === '(width < 768px)' ? width < 768 : width <= 900; },
+      get matches() {
+        if (query === '(display-mode: standalone)') return installed;
+        return query === '(width < 768px)' ? width < 768 : width <= 900;
+      },
       addEventListener: (_, listener) => mediaListeners.add(listener),
       removeEventListener: (_, listener) => mediaListeners.delete(listener),
     }),
@@ -118,7 +137,7 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
       React.createElement('button', { 'data-help-back': true, onClick: props.onBack }, 'Back')) },
   };
   vm.runInNewContext(compile(await read('components/PartnerPanel.tsx')), { exports, Error, window,
-    document: { body: { style: {} }, addEventListener() {}, removeEventListener() {} }, navigator: { onLine: true },
+    document: { body: { style: {} }, addEventListener() {}, removeEventListener() {} }, navigator: { onLine: true, userActivation: { get hasBeenActive() { return interactions; } } },
     require: name => dependencies[name] ?? (name.startsWith('.') ? new Proxy({}, { get: () => () => null }) : require(name)),
   });
   let renderer;
@@ -229,6 +248,34 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
     assert.equal(renderer.root.findByProps({ 'aria-label': 'Menu' }).props['aria-expanded'], false);
     assert.deepEqual(logouts, []);
     assert.deepEqual(requests, ['employee', 'owner']);
+    assert.equal(pushes, 0);
+
+    installed = true;
+    const operatorProps = { ...unlockedProps, pinOperator: { id: 'employee', name: 'Ana', role: 'administrador', branchId: 'north' } };
+    await act(async () => renderer.update(React.createElement(exports.PartnerPanel, { ...operatorProps, key: 'installed' })));
+    assert.equal(pushes, 0);
+    await act(async () => {
+      interactions = true;
+      for (const click of [...listeners.get('click')]) click();
+      nav().findByProps({ 'aria-label': 'Suporte' }).props.onClick();
+    });
+    assert.equal(title(), 'Suporte');
+    const systemBack = () => {
+      window.history.state = null;
+      for (const callback of [...listeners.get('popstate')]) callback({ state: null });
+    };
+    await act(async () => systemBack());
+    assert.equal(title(), 'Cadastros');
+    await act(async () => systemBack());
+    assert.equal(renderer.root.findByProps({ 'aria-label': 'Menu' }).props['aria-expanded'], true);
+    await act(async () => systemBack());
+    assert.equal(renderer.root.findByProps({ 'aria-label': 'Menu' }).props['aria-expanded'], false);
+    assert.equal(pushes, 1);
+    assert.equal(forwards, 3);
+    assert.deepEqual(logouts, []);
+    assert.deepEqual(requests, ['employee', 'owner']);
+    installed = false;
+    await act(async () => renderer.update(React.createElement(exports.PartnerPanel, unlockedProps)));
     await resize(1280);
     assert.deepEqual(groupLabels(), [['Operação', ['Cadastros']], ['Apoio', ['Suporte', 'Ajuda', 'Sincronizar']]]);
     allowedTabs = ['cadastros', 'personalizacao_profissional', 'personalizacao_basica'];
