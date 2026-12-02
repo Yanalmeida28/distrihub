@@ -4,7 +4,7 @@ import { money } from '../utils';
 import { saleChargeTotal, salePaymentDescription } from './pdv';
 import { receiptPreferences } from './personalization';
 
-export type PrintableSale = Pick<PartnerSale, 'sale_number' | 'customer_name' | 'items' | 'total' | 'freight_fee' | 'imei' | 'serial_number' | 'payment_method' | 'payment_splits' | 'created_at' | 'branch_id' | 'customer_id' | 'salesperson_id'> & { id?: string; status?: PartnerSale['status']; completed_at?: string | null };
+export type PrintableSale = Pick<PartnerSale, 'sale_number' | 'customer_name' | 'items' | 'total' | 'freight_fee' | 'imei' | 'serial_number' | 'payment_method' | 'payment_splits' | 'created_at' | 'branch_id' | 'customer_id' | 'salesperson_id'> & { id?: string; status?: PartnerSale['status']; completed_at?: string | null; observations?: PartnerSale['observations'] };
 
 export type ReceiptDetails = { customer?: PartnerCustomer; salespersonName?: string; settings?: StoreSettings; companyName?: string; companyDocument?: string | null; companyAddress?: string | null; branches?: Pick<PartnerBranch, 'id' | 'name' | 'address'>[] };
 
@@ -146,7 +146,19 @@ export function printSale(sale: PrintableSale, format: 'receipt' | 'label', deta
     paymentSummary.append(paymentLabel);
     if (receipt.show_salesperson) paymentSummary.append(salespersonLabel);
     main.append(paymentSummary);
-    if (details.settings?.receipt_footer_text) line(main, details.settings.receipt_footer_text);
+    const observation = sale.observations?.trim();
+    // Older offline sales saved this system marker in the observations field.
+    const isOfflineMarker = observation && /^Registro em contingencia: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z \(UTC\)\.$/.test(observation);
+    const showObservation = !isQuote && observation && !isOfflineMarker;
+    if (showObservation) {
+      main.append(doc.createElement('hr'));
+      line(main, 'Observação da venda', false, true);
+      line(main, observation);
+    }
+    if (details.settings?.receipt_footer_text) {
+      if (showObservation) main.append(doc.createElement('hr'));
+      line(main, details.settings.receipt_footer_text);
+    }
   } else {
     for (const item of sale.items) {
       const label = doc.createElement('article');

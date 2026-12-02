@@ -147,3 +147,50 @@ test('printer setup requires physical confirmation and changing paper invalidate
     assert.equal(sends, 3);
   } finally { if (renderer) await act(async () => renderer.unmount()); }
 });
+
+test('sale receipts print saved notes separately from the exchange footer', async () => {
+  function element(tag) {
+    return {
+      tagName: tag.toUpperCase(), children: [], style: {},
+      append(...children) { this.children.push(...children); },
+    };
+  }
+  const createDocument = () => ({
+    createElement: element, documentElement: {}, head: element('head'), body: element('body'),
+  });
+  const exports = {};
+  const payloads = [];
+  const printSource = await readFile(new URL('../../src/lib/salePrint.ts', import.meta.url), 'utf8');
+  vm.runInNewContext(ts.transpileModule(printSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, {
+    exports, document: { implementation: { createHTMLDocument: createDocument } },
+    require: name => ({
+      './directPrint': {
+        printerPreferences: () => ({ mode: 'text', width: '80' }),
+        sendReceipt: async text => { payloads.push(text); },
+      },
+      '../utils': { money: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }) },
+      './pdv': { saleChargeTotal: sale => sale.total, salePaymentDescription: () => 'Pix' },
+      './personalization': { receiptPreferences: () => ({ paper_width: '80', font_size: 12 }) },
+    })[name],
+  });
+
+  const sale = { id: 'sale-1', status: 'concluida', items: [], total: 15, created_at: '2026-12-01T12:00:00.000Z' };
+  const details = { settings: { receipt_footer_text: 'Prazo de troca: 7 dias' } };
+  const observations = 'Retirada na loja\nLevar documento <original>';
+  await exports.printSale({ ...sale, observations }, 'receipt', details);
+  assert.match(payloads[0], /Observação da venda\nRetirada na loja\nLevar documento <original>\n-+\nPrazo de troca: 7 dias/);
+
+  for (const saleData of [
+    sale,
+    { ...sale, observations: '   ' },
+    { ...sale, observations: 'Registro em contingencia: 2026-12-01T12:00:00.000Z (UTC).' },
+    { ...sale, status: 'pre_venda', observations },
+  ]) {
+    await exports.printSale(saleData, 'receipt', details);
+    const text = payloads.at(-1);
+    assert.match(text, /Prazo de troca: 7 dias/);
+    assert.doesNotMatch(text, /Observação da venda|Retirada na loja|Registro em contingencia/);
+  }
+});
