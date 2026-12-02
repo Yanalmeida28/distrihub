@@ -194,3 +194,50 @@ test('sale receipts print saved notes separately from the exchange footer', asyn
     assert.doesNotMatch(text, /Observação da venda|Retirada na loja|Registro em contingencia/);
   }
 });
+
+test('thermal image receipts darken gray strokes and keep white paper margins', async () => {
+  const imageSource = await readFile(new URL('../../src/lib/receiptImage.ts', import.meta.url), 'utf8');
+  const exports = {};
+  const stripes = [];
+  let removed = false;
+  const frame = {
+    style: {}, setAttribute() {}, remove() { removed = true; },
+    contentWindow: { document: {
+      body: { style: {}, scrollHeight: 300, getBoundingClientRect: () => ({ width: 464, height: 300 }) },
+      images: [], fonts: { ready: Promise.resolve() },
+    } },
+  };
+  const canvas = {
+    getContext: () => ({
+      getImageData: (_left, _top, _width, height) => ({
+        data: new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 255, 155, 155, 155, 255]), height,
+      }),
+      putImageData: (pixels, _left, top) => stripes.push({ top, height: pixels.height, data: [...pixels.data] }),
+    }),
+    toDataURL: () => 'data:image/png;base64,preview',
+  };
+  vm.runInNewContext(ts.transpileModule(imageSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, {
+    exports,
+    document: { body: { append() {} }, createElement: tag => tag === 'iframe' ? frame : canvas },
+    require: name => {
+      assert.equal(name, 'html2canvas');
+      return { default: async (_body, options) => options.canvas };
+    },
+  });
+
+  for (const width of ['58', '80']) {
+    stripes.length = 0;
+    removed = false;
+    const result = await exports.renderReceiptImage(() => {}, width);
+    assert.equal(result.pixelWidth, Math.ceil(Number(width) / 25.4 * 203));
+    assert.equal(result.pixelHeight, Math.ceil(300 * result.pixelWidth / 464));
+    assert.equal(result.png, 'preview');
+    assert.equal(removed, true);
+    assert.deepEqual(stripes.map(({ top, height }) => [top, height]), [[0, 256], [256, result.pixelHeight - 256]]);
+    for (const stripe of stripes) {
+      assert.deepEqual(stripe.data, [255, 255, 255, 255, 0, 0, 0, 255, 55, 55, 55, 255]);
+    }
+  }
+});

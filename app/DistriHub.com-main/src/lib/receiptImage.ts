@@ -38,6 +38,23 @@ export async function renderReceiptImage(render: (target: Window) => void, width
     output.width = pixelWidth;
     output.height = Math.ceil(height * scale);
     const canvas = await html2canvas(doc.body, { canvas: output, backgroundColor: '#ffffff', scale, width: doc.body.getBoundingClientRect().width, height, useCORS: true, logging: false, imageTimeout: 15000 });
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Não foi possível ajustar o contraste do cupom.');
+    // Darken antialiased strokes before the thermal driver renders the image.
+    // Keep white margins intact for the connector's printable-width calculation.
+    const stripeHeight = 256;
+    for (let top = 0; top < canvas.height; top += stripeHeight) {
+      const pixels = context.getImageData(0, top, canvas.width, Math.min(stripeHeight, canvas.height - top));
+      const rgba = pixels.data;
+      for (let index = 0; index < rgba.length; index += 4) {
+        const luminance = Math.round((rgba[index] * 299 + rgba[index + 1] * 587 + rgba[index + 2] * 114) / 1000);
+        const ink = Math.max(0, 2 * luminance - 255);
+        rgba[index] = ink;
+        rgba[index + 1] = ink;
+        rgba[index + 2] = ink;
+      }
+      context.putImageData(pixels, 0, top);
+    }
     const png = canvas.toDataURL('image/png').split(',')[1];
     if (!png || png.length > 8000000) throw new Error('Imagem do cupom muito grande. Use a impressão pelo navegador.');
     return { png, pixelWidth: canvas.width, pixelHeight: canvas.height };
