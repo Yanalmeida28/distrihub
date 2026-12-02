@@ -368,6 +368,7 @@ export function PartnerPanel({
   const mobileTabHistory = useRef<Tab[]>([]);
   const mobileMenu = useSyncExternalStore(subscribeToMobileMenu, isMobileMenu, () => false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [offlineManagementScope, setOfflineManagementScope] = useState<string | null>(null);
   const [legacySupportOpen, setLegacySupportOpen] = useState(false);
   const [switchingBranch, setSwitchingBranch] = useState(false);
   const [branchAccessError, setBranchAccessError] = useState<string | null>(null);
@@ -1587,7 +1588,11 @@ export function PartnerPanel({
     if (tab === 'pedidos') void loadCatalogOrdersModule().catch(() => {});
   }
 
+  const offlineScope = `${operatorScope}:${pinOperator?.id ?? identity?.salespersonId ?? 'owner'}`;
+  const offlineManagementKey = `${offlineScope}:${effectiveBranchId}`;
+
   function handleTabClick(tab: Tab) {
+    setOfflineManagementScope(null);
     if (blockedTabs.includes(tab)) return;
     if (mobileMenu && !accessLocked && tab !== activeTab && visibleTabs.some(({ id }) => id === activeTab)) {
       mobileTabHistory.current = [...mobileTabHistory.current.slice(-19), activeTab];
@@ -2028,7 +2033,11 @@ export function PartnerPanel({
           {helpOpen && <ModuleBoundary><Suspense fallback={<p role="status">Carregando ajuda…</p>}>
             <HelpModule planId={saas.subscription?.effective_plan} features={saas.subscription?.features} plans={saas.subscription?.plans}
               allowedModules={accessLocked?[]:visibleTabs.map(tab=>tab.id)}
-              onBack={()=>setHelpOpen(false)} onNavigate={module=>{if(!accessLocked&&visibleTabs.some(tab=>tab.id===module))handleTabClick(module as Tab);}}/>
+              onBack={()=>setHelpOpen(false)} onNavigate={(module, guideId) => {
+                if (accessLocked || !visibleTabs.some(tab => tab.id === module)) return;
+                handleTabClick(module as Tab);
+                if (guideId === 'pdv-contingencia') setOfflineManagementScope(offlineManagementKey);
+              }}/>
           </Suspense></ModuleBoundary>}
           <div hidden={helpOpen}>
           {accessLocked ? <div className="partner-content"><p role="status">Selecione seu operador no menu e confirme o PIN para visualizar os dados da sua filial.</p></div> : !deviceSession.ready ? <div className="partner-content" aria-busy="true"><p role="status">Preparando sua filial…</p></div> : <SessionDraftProvider
@@ -2073,7 +2082,9 @@ export function PartnerPanel({
               <div hidden={activeTab !== 'pdv'}>
               <OfflineTerminal
                 key={`${operatorScope}:${effectiveBranchId}:${pinOperator?.id ?? identity?.salespersonId ?? 'owner'}`}
-                scope={`${operatorScope}:${pinOperator?.id ?? identity?.salespersonId ?? 'owner'}`}
+                scope={offlineScope}
+                managementOpen={offlineManagementScope === offlineManagementKey}
+                onCloseManagement={() => setOfflineManagementScope(null)}
                 branchId={effectiveBranchId ?? ''}
                 branchName={partner.branches.find(branch => branch.id === effectiveBranchId)?.name ?? 'Filial selecionada'}
                 cashId={checkoutCash.current?.id}

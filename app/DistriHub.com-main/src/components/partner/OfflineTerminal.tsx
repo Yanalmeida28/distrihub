@@ -22,6 +22,8 @@ type Props = {
   canPrepare: boolean;
   connected: boolean;
   products: PartnerProduct[];
+  managementOpen?: boolean;
+  onCloseManagement?: () => void;
   confirmCash: (cashId?: string) => Promise<void>;
   syncSale: (sale: OfflineSale, cashId: string) => Promise<unknown>;
   children: (offline: boolean) => ReactNode;
@@ -53,7 +55,7 @@ async function installShell() {
   if (!(await caches.match(offlinePath))) throw new Error('A página offline não ficou disponível neste navegador.');
 }
 
-export function OfflineTerminal({ scope, branchId, branchName, cashId, canPrepare, connected, products, confirmCash, syncSale, children }: Props) {
+export function OfflineTerminal({ scope, branchId, branchName, cashId, canPrepare, connected, products, managementOpen = false, onCloseManagement, confirmCash, syncSale, children }: Props) {
   const [password, setPassword] = useState('');
   const [summary, setSummary] = useState<OfflineState | null>(null);
   const [message, setMessage] = useState('');
@@ -64,6 +66,7 @@ export function OfflineTerminal({ scope, branchId, branchName, cashId, canPrepar
   const verifiedPassword = useRef('');
   const [prepared, setPrepared] = useState(false);
   const [frameMounted, setFrameMounted] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const [frameVersion, setFrameVersion] = useState(0);
   const offline = !connected && prepared && Boolean(branchId);
 
@@ -80,6 +83,7 @@ export function OfflineTerminal({ scope, branchId, branchName, cashId, canPrepar
   useEffect(() => {
     if (offline) {
       setFrameMounted(true);
+      setShowRecovery(true);
       setSummary(null);
     }
   }, [offline]);
@@ -183,16 +187,20 @@ export function OfflineTerminal({ scope, branchId, branchName, cashId, canPrepar
     </div>
     <div hidden={offline}>
       {children(offline)}
-      {branchId && <details className="module-card">
-        <summary>Preparação offline e fila de vendas</summary>
-        <p>Prepare um terminal por filial com a internet funcionando. A cópia local inclui produtos, preços de varejo e identificação do caixa.</p>
-        {frameMounted && connected && <p role="status">Conexão restabelecida. Confira se há vendas locais para sincronizar.</p>}
+      {branchId && connected && (managementOpen || showRecovery) && <section className="module-card" aria-label="Contingência do PDV">
+        <h3>{managementOpen ? 'Preparação offline e fila de vendas' : 'Conferir fila de vendas offline'}</h3>
+        <button type="button" className="partner-secondary-btn" disabled={busy} onClick={() => {
+          setShowRecovery(false); setSummary(null); setPassword(''); setMessage(''); setError('');
+          onCloseManagement?.();
+        }}>Fechar painel de contingência</button>
+        {managementOpen && <p>Prepare um terminal por filial com a internet funcionando. A cópia local inclui produtos, preços de varejo e identificação do caixa.</p>}
+        {showRecovery && <p role="status">Conexão restabelecida. Confira se há vendas locais para sincronizar.</p>}
         <form className="rma-form inline" onSubmit={showQueue} autoComplete="off">
           <label>Senha local do terminal<input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={password} disabled={busy} onChange={event => {
             setPassword(event.target.value); setSummary(null);
           }} /></label>
-          <button type="button" className="partner-secondary-btn" disabled={busy || !connected || !canPrepare || !cashId || password.length < 8}
-            onClick={() => void run(prepare)}>Preparar ou atualizar terminal</button>
+          {managementOpen && <button type="button" className="partner-secondary-btn" disabled={busy || !canPrepare || !cashId || password.length < 8}
+            onClick={() => void run(prepare)}>Preparar ou atualizar terminal</button>}
           <button type="submit" className="partner-secondary-btn" disabled={busy || password.length < 8}>Conferir fila local</button>
         </form>
         {summary && <div>
@@ -204,7 +212,7 @@ export function OfflineTerminal({ scope, branchId, branchName, cashId, canPrepar
         </div>}
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}
-      </details>}
+      </section>}
     </div>
   </>;
 }

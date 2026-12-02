@@ -94,9 +94,9 @@ test('a prepared PDV enters and leaves offline mode without remounting the onlin
     return React.createElement('div', { id: 'online-cart', 'data-offline': offline });
   }
   let renderer;
-  const update = async (connected, branchId = snapshot.branchId) => act(async () => {
+  const update = async (connected, branchId = snapshot.branchId, managementOpen = false) => act(async () => {
     const view = React.createElement(exports.OfflineTerminal, {
-      key: branchId, connected, branchId, scope: snapshot.scope,
+      key: branchId, connected, branchId, scope: snapshot.scope, managementOpen,
       children: offline => React.createElement(Cart, { offline }),
     });
     if (renderer) renderer.update(view);
@@ -104,13 +104,26 @@ test('a prepared PDV enters and leaves offline mode without remounting the onlin
   });
   await update(true);
   assert.equal(renderer.root.findAllByType('iframe').length, 0);
+  const managementPanel = () => renderer.root.findAllByProps({ 'aria-label': 'Contingência do PDV' });
+  assert.equal(managementPanel().length, 0);
+  await update(true, snapshot.branchId, true);
+  assert.equal(managementPanel().length, 1);
+  assert.ok(renderer.root.findAllByType('button').some(button => button.props.children === 'Preparar ou atualizar terminal'));
+  await update(true);
+  assert.equal(managementPanel().length, 0);
   await update(false);
+  assert.equal(managementPanel().length, 0);
   const frame = renderer.root.findByType('iframe');
   assert.equal(frame.parent.props.hidden, false);
   assert.equal(renderer.root.findByProps({ id: 'online-cart' }).props['data-offline'], true);
   await update(true);
   assert.equal(frame.parent.props.hidden, true);
   assert.equal(renderer.root.findByProps({ id: 'online-cart' }).props['data-offline'], false);
+  assert.equal(managementPanel().length, 1);
+  assert.ok(renderer.root.findAllByType('button').every(button => button.props.children !== 'Preparar ou atualizar terminal'));
+  const close = renderer.root.findAllByType('button').find(button => button.props.children === 'Fechar painel de contingência');
+  await act(async () => close.props.onClick());
+  assert.equal(managementPanel().length, 0);
   assert.equal(mounts, 1);
   await update(false, 'outra-filial');
   assert.equal(renderer.root.findAllByType('iframe').length, 0);

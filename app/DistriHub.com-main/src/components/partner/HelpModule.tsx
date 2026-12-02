@@ -5,7 +5,7 @@ import {filterHelpGuides,helpPlanFeatures,helpPlanNames,helpPlanDescriptions,hel
 import {planCatalog} from '../../lib/planCatalog';
 import './HelpModule.css';
 
-type Props={planId?:SaasPlanId;features?:string[];plans?:{id:SaasPlanId;features:string[]}[];focusModule?:string;allowedModules:string[];onNavigate:(module:string)=>void;onBack:()=>void};
+type Props={planId?:SaasPlanId;features?:string[];plans?:{id:SaasPlanId;features:string[]}[];focusModule?:string;allowedModules:string[];onNavigate:(module:string,guideId:string)=>void;onBack:()=>void};
 export function HelpModule({planId,features,plans,focusModule,allowedModules,onNavigate,onBack}:Props){
  const [viewPlan,setViewPlan]=useState<SaasPlanId>(planId??'basico');
  const [search,setSearch]=useState('');
@@ -56,7 +56,7 @@ export function HelpModule({planId,features,plans,focusModule,allowedModules,onN
      <summary><span><strong>{guide.title}</strong><small>{guide.summary}</small></span><span className="help-guide-toggle" aria-hidden="true">+</span></summary>
      <div className="help-guide-body"><ol>{guide.steps.map((step,index)=><li key={index}>{step}</li>)}</ol>
       {guide.note&&<p className="help-tip">{guide.note}</p>}
-      {canNavigate&&<button type="button" className="rma-advance-btn" onClick={()=>onNavigate(destination!)} aria-label={'Abrir '+guide.title+' no app'}>Abrir no app <ArrowRight size={15}/></button>}
+      {canNavigate&&<button type="button" className="rma-advance-btn" onClick={()=>onNavigate(destination!,guide.id)} aria-label={'Abrir '+guide.title+' no app'}>Abrir no app <ArrowRight size={15}/></button>}
      </div>
     </details>;
    })}

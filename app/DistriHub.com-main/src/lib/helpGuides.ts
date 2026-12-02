@@ -17,7 +17,7 @@ export const helpPlanDescriptions: Record<SaasPlanId, { purpose: string; start: 
 export const helpResources = [
  { title: 'Cadastros e etiquetas', features: ['cadastros'], text: 'Organize produtos, clientes e fornecedores. Cadastre códigos e imprima etiquetas com QR Code ou código de barras.' },
  { title: 'Tabelas de preços personalizadas', features: ['cadastros','pdv'], text: 'Disponível no Básico, Profissional e Enterprise. O proprietário cria as tabelas e o PDV aplica a lista vinculada ao cliente.' },
- { title: 'PDV e vendas', features: ['pdv'], text: 'Monte o carrinho, confira preços e alertas de estoque e finalize com o operador e a filial corretos. Para quedas de internet, prepare a contingência no PDV.' },
+ { title: 'PDV e vendas', features: ['pdv'], text: 'Monte o carrinho, confira preços e alertas de estoque e finalize com o operador e a filial corretos. Para quedas de internet, prepare a contingência pelo guia Operar o PDV em contingência, na Ajuda.' },
  { title: 'Caixa', features: ['caixa'], text: 'Abra e feche o caixa do operador, registre as movimentações permitidas e confira diferenças no fechamento.' },
  { title: 'Pedidos e orçamentos', features: ['pedidos'], text: 'Acompanhe pedidos em aberto e pré-vendas. Gere o PDF do orçamento e retome a operação quando o cliente confirmar.' },
  { title: 'Histórico de vendas', features: ['historico'], text: 'Localize vendas concluídas e confira itens, pagamentos e situação antes de repetir uma operação.' },
@@ -88,11 +88,11 @@ export const helpGuides: HelpGuide[] = [
   'Revise o total e escolha Finalizar e imprimir ou Finalizar sem imprimir. Use Salvar pedido se quiser retomar a operação depois.',
  ],note:'Aguarde a confirmação e confira o Histórico. Se aparecer uma operação pendente, use a recuperação indicada pelo app antes de reenviar.'},
  {id:'pdv-contingencia',title:'Operar o PDV em contingência sem internet',summary:'Consulte produtos, preços de varejo e caixa, e registre vendas em dinheiro na fila local.',feature:'pdv',module:'pdv',steps:[
-  'Com internet, selecione a filial, abra o caixa e, no PDV, entre em Preparação offline e fila de vendas.',
+  'Com internet, selecione a filial, abra o caixa e, em Ajuda, abra o guia Operar o PDV em contingência sem internet e toque em Abrir no app.',
   'Crie uma senha local para o terminal, com pelo menos oito caracteres, e clique em Preparar ou atualizar terminal. A preparação permite registrar vendas por até 12 horas.',
   'Se a conexão cair, o PDV preparado entra em contingência automaticamente. Se você reabrir o navegador sem internet, acesse o DistriHub e desbloqueie com a senha local.',
   'Busque os produtos, monte o carrinho e escolha Registrar venda pendente após receber em dinheiro. A venda ficará na fila deste navegador.',
-  'O PDV aberto volta à tela normal quando a conexão é confirmada. Em Preparação offline e fila de vendas, use Conferir fila local e Sincronizar vendas pendentes na mesma conta, operador e filial. Se o caixa original estiver fechado ou houver divergência, confira antes de reenviar.',
+  'O PDV aberto volta à tela normal quando a conexão é confirmada. No painel exibido após a reconexão, use Conferir fila local e Sincronizar vendas pendentes na mesma conta, operador e filial. Se o caixa original estiver fechado ou houver divergência, confira antes de reenviar.',
  ],note:'Use um terminal por filial. A contingência usa preço de varejo e venda avulsa em dinheiro. A fila local fica neste navegador e depende da senha utilizada na preparação.'},
  {id:'caixa',title:'Abrir, acompanhar e fechar o caixa',summary:'Controle o caixa do operador e confira os valores.',feature:'caixa',module:'caixa',steps:['Abra Caixa com o operador e a filial corretos.','Abra o caixa e informe o saldo inicial quando solicitado.','Durante o turno, registre as movimentações permitidas e confira vendas e pagamentos.','No fechamento, confira os valores contados e eventuais diferenças antes de confirmar. Em Histórico e relatório, selecione um caixa e consulte a coluna Finalizado por em Vendas deste caixa.','Para ver os caixas da equipe, use a visão de caixas da filial, quando sua função e suas permissões autorizarem.'],note:'Consultar outro caixa não troca seu operador. A visão de supervisão depende das permissões e fica restrita à filial selecionada.'},
  {id:'pedidos',title:'Retomar pedidos e pré-vendas',summary:'Localize pré-vendas do PDV e consulte pedidos do catálogo público.',feature:'pedidos',module:'pedidos',steps:[
