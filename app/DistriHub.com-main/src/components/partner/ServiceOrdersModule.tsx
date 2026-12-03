@@ -3,7 +3,7 @@ import { checklistItems, checklistResults, checklistComplete as isChecklistCompl
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
-  Copy,
+  Ban, Copy, FileDown, Pencil, Printer,
   ClipboardList,
   ImagePlus,
   Package,
@@ -19,7 +19,7 @@ import type {
   PartnerCustomer,
   PartnerProduct,
   ServiceOrder,
-  ServiceOrderStatus,
+  ServiceOrderStatus, ServiceOrderItem,
 } from '../../types';
 
 import { supabase } from '../../lib/supabase';
@@ -27,6 +27,8 @@ import { useSessionDraftState } from '../../hooks/useSessionDraft';
 import { OperationAttempts, pendingPhotos, type OperationAttempt } from '../../lib/operationAttempts';
 import { ServiceOrderRejected, createServiceOrder, serviceOrderStatusLabels, servicePartPrice, uploadServicePhotos, type ServiceOrderPayload } from '../../lib/serviceOrders';
 import { ServiceOrderDetails } from './ServiceOrderDetails';
+import { ActionsMenu } from './SaleActionsMenu';
+import { printServiceOrder } from '../../lib/serviceOrderPrint';
 
 type Props = {
   userId?: string;
@@ -134,6 +136,9 @@ function ServiceOrdersContent({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [documentError, setDocumentError] = useState<{ scope: string; message: string } | null>(null);
+  const [exportingOrder, setExportingOrder] = useState<string | null>(null);
+  const exportLock = useRef(false);
   const [statusFilter, setStatusFilter] = useState<ServiceOrderStatus | ''>('');
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -146,6 +151,11 @@ function ServiceOrdersContent({
   const saveLock = useRef(false);
   const [pendingAttempt, setPendingAttempt] = useState<OperationAttempt<ServiceOrderPayload> | null>(null);
   const [details, setDetails] = useState<ServiceOrder | null>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
+  const detailsId = details?.id;
+  useEffect(() => {
+    if (detailsId) detailsRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [detailsId]);
   const [cancelRequestedId, setCancelRequestedId] = useState<string | null>(null);
   const attemptScope = (authUserId ?? userId) + ':' + userId + ':' + selectedBranchId;
   const scopeRef = useRef(attemptScope); scopeRef.current = attemptScope;
@@ -436,6 +446,46 @@ function ServiceOrdersContent({
     setSaveError(null);
   }
 
+  async function exportOrder(order: ServiceOrder, format: 'print' | 'pdf') {
+    const client = supabase;
+    if (!client || exportLock.current || saveLock.current || photoLock.current || order.user_id !== userId || order.branch_id !== selectedBranchId) return;
+    const popup = format === 'print' ? window.open('', '_blank', 'width=900,height=800') : null;
+    if (format === 'print' && !popup) {
+      setDocumentError({ scope: attemptScope, message: 'Permita a abertura de janelas para imprimir a OS.' });
+      return;
+    }
+    exportLock.current = true;
+    setExportingOrder(order.id);
+    setDocumentError(null);
+    try {
+      const [saved, items] = await Promise.all([
+        client.from('service_orders').select('*').eq('id', order.id).eq('user_id', order.user_id).eq('branch_id', order.branch_id).maybeSingle(),
+        client.from('service_order_items').select('*').eq('service_order_id', order.id).eq('user_id', order.user_id).eq('branch_id', order.branch_id).order('created_at'),
+      ]);
+      if (!mounted.current || scopeRef.current !== attemptScope) { popup?.close(); return; }
+      if (saved.error || items.error) throw saved.error ?? items.error;
+      if (!saved.data) throw new Error('A OS não foi encontrada nesta filial.');
+      const savedOrder = saved.data as ServiceOrder;
+      const customer = branchCustomers.find(entry => entry.id === savedOrder.customer_id);
+      const parts = (items.data ?? []) as ServiceOrderItem[];
+      if (popup) await printServiceOrder(savedOrder, parts, printDetails, undefined, customer, popup);
+      else {
+        const { downloadServiceOrderPdf } = await import('../../lib/serviceOrderPdf');
+        if (!mounted.current || scopeRef.current !== attemptScope) return;
+        await downloadServiceOrderPdf(savedOrder, parts, printDetails, customer);
+      }
+    } catch (cause) {
+      popup?.close();
+      if (mounted.current && scopeRef.current === attemptScope) {
+        const message = cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : 'Não foi possível gerar o documento da OS.';
+        setDocumentError({ scope: attemptScope, message });
+      }
+    } finally {
+      exportLock.current = false;
+      if (mounted.current) setExportingOrder(null);
+    }
+  }
+
   function duplicateOrder(order: ServiceOrder) {
     if (open || pendingAttempt || saveLock.current || photoLock.current ||
         order.user_id !== userId || order.branch_id !== selectedBranchId) return;
@@ -669,7 +719,7 @@ function ServiceOrdersContent({
       {pendingAttempt && <div className="module-card"><p>Existe uma OS aguardando confirmação. Recupere esta tentativa antes de cadastrar outra.</p><button type="button" disabled={saving} onClick={() => restorePayload(pendingAttempt.payload)}>Restaurar dados enviados</button></div>}
       {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="rma-advance-btn" disabled={loadingOrders} onClick={() => setReadVersion(value => value + 1)}>Tentar carregar OS novamente</button></div>}
       {loadingOrders && <p role="status">Carregando Ordens de Serviço...</p>}
-      {details && <ServiceOrderDetails startCancellation={cancelRequestedId === details.id} printDetails={printDetails} warrantyTerms={warrantyTerms} order={details} customers={customers} onClose={() => { setDetails(null); setCancelRequestedId(null); }} onChanged={order => { if (!mounted.current) return; readGeneration.current++; setLoadingOrders(false); setLoadError(null); setDetails(order); setOrders(current => current.map(existing => existing.id === order.id ? order : existing)); onChanged?.(); }} />}
+      {details && <div ref={detailsRef}><ServiceOrderDetails startCancellation={cancelRequestedId === details.id} printDetails={printDetails} warrantyTerms={warrantyTerms} order={details} customers={customers} onClose={() => { setDetails(null); setCancelRequestedId(null); }} onChanged={order => { if (!mounted.current) return; readGeneration.current++; setLoadingOrders(false); setLoadError(null); setDetails(order); setOrders(current => current.map(existing => existing.id === order.id ? order : existing)); onChanged?.(); }} /></div>}
       {open && (
         <div
           className="partner-card service-order-form"
@@ -1329,6 +1379,8 @@ function ServiceOrdersContent({
       )}
 
       {selectedBranchId && <section className="partner-card service-order-list" aria-label="Lista de ordens de serviço">
+        {documentError?.scope === attemptScope && <p role="alert">{documentError.message}</p>}
+        {exportingOrder && <p role="status">Preparando documento da OS…</p>}
         <div className="service-order-filters">
           <label>
             Buscar OS
@@ -1364,8 +1416,17 @@ function ServiceOrdersContent({
                   <strong className="service-order-total">{money(Number(order.total))}</strong>
                   <div className="service-order-actions">
                     <button type="button" className="module-action-btn" disabled={saving || preparingPhotos} onClick={() => { if (!saveLock.current && !photoLock.current) { setCancelRequestedId(null); setDetails(order); } }}>Abrir OS</button>
-                    <button type="button" className="partner-secondary-btn" disabled={open || !!pendingAttempt || saving || preparingPhotos} aria-label={`Duplicar OS #${reference}`} onClick={() => duplicateOrder(order)}><Copy size={15} aria-hidden="true" /> Duplicar OS</button>
-                    {!terminalStatuses.includes(order.status) && <button type="button" className="partner-secondary-btn" disabled={saving || preparingPhotos} aria-label={`Cancelar OS #${order.id.slice(0, 8)}`} onClick={() => { if (!saveLock.current && !photoLock.current) { setCancelRequestedId(order.id); setDetails(order); } }}>Cancelar OS</button>}
+                    <ActionsMenu label={`Ações da OS #${reference}`} disabled={saving || preparingPhotos || Boolean(exportingOrder)} actions={[
+                      { label: 'Duplicar', icon: Copy, disabled: open || Boolean(pendingAttempt), run: () => duplicateOrder(order) },
+                      ...(!terminalStatuses.includes(order.status) ? [{
+                        label: 'Editar', icon: Pencil, run: () => { setCancelRequestedId(null); setDetails(order); },
+                      }] : []),
+                      { label: 'Imprimir', icon: Printer, run: () => { void exportOrder(order, 'print'); } },
+                      { label: 'Baixar PDF', icon: FileDown, run: () => { void exportOrder(order, 'pdf'); } },
+                      ...(!terminalStatuses.includes(order.status) ? [{
+                        label: 'Cancelar OS', icon: Ban, danger: true, run: () => { setCancelRequestedId(order.id); setDetails(order); },
+                      }] : []),
+                    ]} />
                   </div>
                 </li>
               );

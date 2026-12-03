@@ -2,10 +2,7 @@ import type { PartnerCustomer, ServiceOrder, ServiceOrderItem } from '../types';
 import type { ReceiptDetails } from './salePrint';
 import { money } from '../utils';
 
-export async function printServiceOrder(order: ServiceOrder, items: ServiceOrderItem[], details: ReceiptDetails = {}, warrantyTerms = '', customer?: PartnerCustomer) {
-  const popup = window.open('', '_blank', 'width=900,height=800');
-  if (!popup) throw new Error('Permita a abertura de janelas para imprimir a OS.');
-  const doc = popup.document;
+export function renderServiceOrderDocument(doc: Document, order: ServiceOrder, items: ServiceOrderItem[], details: ReceiptDetails = {}, customer?: PartnerCustomer) {
   doc.documentElement.lang = 'pt-BR';
   doc.title = `OS ${order.os_number || order.id.slice(0, 8)}`;
   doc.head.replaceChildren(); doc.body.replaceChildren();
@@ -32,8 +29,6 @@ export async function printServiceOrder(order: ServiceOrder, items: ServiceOrder
       node('span', ' ' + value, paragraph);
     });
   }
-  const button = node('button', 'Imprimir / Salvar como PDF');
-  button.onclick = () => { popup.focus(); popup.print(); };
   const branch = details.branches?.find(value => value.id === order.branch_id);
   if (details.settings?.logo_url) {
     const logo = doc.createElement('img');
@@ -109,12 +104,25 @@ export async function printServiceOrder(order: ServiceOrder, items: ServiceOrder
   node('h2', `Total: ${money.format(Number(order.total))}`);
   node('p', 'Este documento não comprova pagamento.');
   // The current store configuration must never replace an issued order's terms.
-  warrantyTerms = order.warranty_snapshot ?? '';
+  const warrantyTerms = order.warranty_snapshot ?? '';
   node('h2', 'Termo de garantia de serviços');
   node('p', order.warranty_snapshot == null ? 'Termo histórico não registrado nesta OS.' : warrantyTerms.trim() ? warrantyTerms : 'Nenhum termo de garantia adicional registrado na abertura.');
   const signatures = node('div', ''); signatures.className = 'signatures';
   node('strong', 'Assinatura do cliente', node('p', '', signatures)); node('strong', 'Responsável pelo atendimento', node('p', '', signatures));
   fields(['Data', '______ / ______ / __________']);
+}
+
+export async function printServiceOrder(order: ServiceOrder, items: ServiceOrderItem[], details: ReceiptDetails = {}, _warrantyTerms = '', customer?: PartnerCustomer, preparedWindow?: Window) {
+  // Older callers pass the current template. Issued orders use only their saved warranty.
+  void _warrantyTerms;
+  const popup = preparedWindow ?? window.open('', '_blank', 'width=900,height=800');
+  if (!popup || popup.closed) throw new Error('Permita a abertura de janelas para imprimir a OS.');
+  const doc = popup.document;
+  renderServiceOrderDocument(doc, order, items, details, customer);
+  const button = doc.createElement('button');
+  button.textContent = 'Imprimir / Salvar como PDF';
+  button.onclick = () => { popup.focus(); popup.print(); };
+  doc.body.insertBefore(button, doc.body.firstChild);
   await Promise.all(Array.from(doc.images, image => image.decode().catch(() => {
     image.remove();
   })));

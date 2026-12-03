@@ -12,6 +12,7 @@ function harness(blocked = false, brokenLogo = false) {
     const element = {
       tag,
       children: [],
+      insertBefore(child) { this.children.unshift(child); },
       append(...children) { this.children.push(...children); },
       replaceChildren() { this.children = []; },
       decode() { calls.push('decode'); return brokenLogo ? Promise.reject(new Error('Logo unavailable')) : Promise.resolve(); },
@@ -132,4 +133,42 @@ test('reprints use the saved warranty, including empty terms; legacy orders do n
   assert.equal(paragraph.children[1].tag, 'span');
   assert.equal(paragraph.children[1].textContent, ' ' + order.customer_name);
   assert.equal(paragraph.children[1].children.length, 0);
+});
+
+test('OS generates a downloadable, multipage A4 PDF without opening a print window', async () => {
+  const { jsPDF } = await import('jspdf');
+  const pdfSource = await readFile(new URL('../../src/lib/serviceOrderPdf.ts', import.meta.url), 'utf8');
+  const exports = {};
+  const doc = { body: { children: [] } };
+  const paragraphs = [];
+  let download;
+  vm.runInNewContext(ts.transpileModule(pdfSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
+    exports,
+    document: { implementation: { createHTMLDocument: () => doc } },
+    require(name) {
+      if (name === 'jspdf') return { jsPDF: function (options) {
+        const pdf = new jsPDF(options);
+        const write = pdf.text.bind(pdf);
+        pdf.text = (line, ...args) => { paragraphs.push(line); return write(line, ...args); };
+        pdf.save = (filename, options) => {
+          download = { filename, options, bytes: Buffer.from(pdf.output('arraybuffer')), pages: pdf.getNumberOfPages(), width: pdf.internal.pageSize.getWidth() };
+          return Promise.resolve();
+        };
+        return pdf;
+      } };
+      assert.equal(name, './serviceOrderPrint');
+      return { renderServiceOrderDocument(target, savedOrder) {
+        target.title = savedOrder.os_number;
+        const node = (tagName, textContent) => ({ tagName, textContent, classList: { contains: () => false } });
+        target.body.children.push(node('H1', savedOrder.os_number), node('P', savedOrder.warranty_snapshot));
+      } };
+    },
+  });
+  await exports.downloadServiceOrderPdf({ ...order, os_number: '42', warranty_snapshot: 'Garantia\n'.repeat(100) + 'Última linha' }, []);
+  assert.equal(download.filename, 'OS-42.pdf');
+  assert.equal(download.options.returnPromise, true);
+  assert.equal(download.bytes.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(download.pages > 1);
+  assert.ok(Math.abs(download.width - 210) < 0.1);
+  assert.equal(paragraphs.at(-1), 'Última linha');
 });

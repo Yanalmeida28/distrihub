@@ -26,7 +26,9 @@ const cancelForm=()=>view.root.findByProps({'aria-label':'Cancelamento da OS'}).
 test('list exposes cancellation and confirms only after the reason and server confirmation',async()=>{
  const order={...orderA,equipment_type:'Celular'};
  const h=await harness({orders:[order],rpc:(name)=>name==='update_service_order_workflow_checked'?{data:{...order,status:'cancelada'},error:null}:undefined});
- await act(async()=>button('Cancelar OS').props.onClick());
+ const actions=()=>view.root.findByProps({label:'Ações da OS #' + order.id.slice(0,8)}).props.actions;
+ assert.deepEqual(Array.from(actions(), entry=>entry.label), ['Duplicar', 'Editar', 'Imprimir', 'Baixar PDF', 'Cancelar OS']);
+ await act(async()=>actions().find(entry=>entry.label==='Cancelar OS').run());
  assert.match(rendered(),/Confirmar cancelamento da OS/);assert.equal(h.calls.length,0);
  await act(async()=>view.root.findByProps({'aria-label':'Saída: Touch'}).props.onChange({target:{value:'Funcionando'}}));
  await act(async()=>view.root.findByProps({'aria-label':'Motivo do cancelamento da OS'}).props.onChange({target:{value:'Cliente desistiu do reparo'}}));
@@ -34,7 +36,7 @@ test('list exposes cancellation and confirms only after the reason and server co
  assert.equal(h.calls.length,1);assert.equal(h.calls[0].args.p_status,'cancelada');
  assert.equal(h.calls[0].args.p_customer_id,order.customer_id);assert.equal(h.calls[0].args.p_clear_customer,false);
  assert.equal(h.calls[0].args.p_reason,'Cliente desistiu do reparo');
- assert.match(rendered(),/OS cancelada/);assert.equal(button('Cancelar OS'),undefined);
+ assert.match(rendered(),/OS cancelada/);assert.equal(actions().some(entry=>entry.label==='Cancelar OS'),false);
 });
 test('cancellation requires a reason and keeps financial rejection visible with the draft intact',async()=>{
  const h=await harness({detail:orderA,rpc:()=>({error:{message:'Há recebimentos vinculados. Concilie o financeiro antes de cancelar.'}})});
@@ -97,8 +99,8 @@ test('closed service orders do not offer cancellation',async()=>{
 test('list cancellation opens the confirmation even when the same OS details are already open',async()=>{
  await harness({orders:[orderA]});
  await act(async()=>button('Abrir OS').props.onClick());
- const listAction=view.root.findByProps({'aria-label':`Cancelar OS #${orderA.id.slice(0,8)}`});
- await act(async()=>listAction.props.onClick());
+ const actions=view.root.findByProps({label:`Ações da OS #${orderA.id.slice(0,8)}`}).props.actions;
+ await act(async()=>actions.find(entry=>entry.label==='Cancelar OS').run());
  assert.ok(cancelForm());
 });
 test('status selector cancellation also bypasses an incomplete exit checklist',async()=>{
@@ -110,17 +112,17 @@ test('status selector cancellation also bypasses an incomplete exit checklist',a
  await act(async()=>view.root.findByType('form').props.onSubmit({preventDefault(){}}));
  assert.equal(h.calls.length,1);assert.equal(h.calls[0].args.p_status,'cancelada');assert.equal(h.calls[0].args.p_reason,'Cliente desistiu do reparo');
 });
-async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new Map(),detail=null,customers=[],serviceOverrides={}}={}){
+async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new Map(),detail=null,customers=[],serviceOverrides={},openWindow,printOrder,downloadPdf}={}){
  const calls=[],queries=[];let lastCreate;let storageBlocked=blocked;
  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
- const win={};Object.defineProperty(win,'localStorage',{get(){if(storageBlocked)throw new Error('Armazenamento bloqueado');return storage;}});
+ const win={open:openWindow};Object.defineProperty(win,'localStorage',{get(){if(storageBlocked)throw new Error('Armazenamento bloqueado');return storage;}});
  const client={rpc:async(name,args)=>{
   calls.push({name,args});if(name==='create_service_order_once')lastCreate=args;
   const result=rpc?.(name,args);if(result!==undefined)return result;
   return {data:name==='create_service_order_once'?args.p_request_id:{...orderA,id:args.p_order_id,user_id:'owner',customer_id:args.p_clear_customer?null:args.p_customer_id},error:null};
  },from(table){const args={table};const q={select(){return q;},eq(k,v){args[k]=v;return q;},order(){return q;},
   single(){const manual=lastCreate?.p_payload.manual_customer;return Promise.resolve({data:{...orderA,id:args.id,branch_id:lastCreate?.p_payload.branch_id??'branch-a',customer_id:lastCreate?.p_payload.customer_id??null,customer_name:manual?.name??orderA.customer_name,customer_email:manual?.email??null,customer_address:manual?.address??null,customer_phone:manual?.phone??null},error:null});},
-  maybeSingle(){return Promise.resolve({data:invoice?{id:invoice}:null,error:null});},
+  maybeSingle(){queries.push({...args});return Promise.resolve(read?.(args)??{data:invoice?{id:invoice}:null,error:null});},
   then(done,fail){queries.push({...args});const result=read?.(args)??{data:table==='service_orders'?orders:[],error:null};return Promise.resolve(result).then(done,fail);}};return q;
  },storage:{from:()=>({createSignedUrl:async()=>({data:{signedUrl:'photo'},error:null})})}};
  const drafts={'service-order:open':true,'service-order:equipment-type':'Celular','service-order:identification':'Inicial','service-order:checklist':Object.fromEntries(checklist.checklistItems('Celular').map(([key])=>[key,'Não testado'])),'service-order:customer-acknowledged':true};
@@ -131,9 +133,11 @@ async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new
   if(name==='../../hooks/useSessionDraft')return {useSessionDraftState:(key,initial)=>React.useState(drafts[key]??initial)};
   if(name==='../../lib/serviceOrders')return {...service,...serviceOverrides};
   if(name==='../../lib/serviceChecklist')return checklist;
-  if(name==='../../lib/serviceOrderPrint')return printing;
+  if(name==='../../lib/serviceOrderPdf')return {downloadServiceOrderPdf:downloadPdf};
+  if(name==='../../lib/serviceOrderPrint')return printOrder ? {printServiceOrder:printOrder} : printing;
   if(name==='../../lib/operationAttempts')return {...attempt,pendingPhotos:async()=>[]};
   if(name==='./ServiceOrderDetails')return details;
+  if(name==='./SaleActionsMenu')return {ActionsMenu:()=>null};
   if(name==='../../utils')return {money:{format:String}};
   return require(name);
  };
@@ -392,10 +396,12 @@ test('duplicating an old OS pre-fills an editable draft and requires a new inspe
  const original={...orderA,os_number:'042',status:'finalizada',equipment_type:'Celular',serial_number:'123',
   entry_notes:'Falha na carga\n\n[Checklist de entrada]\nTouch: Funcionando\n[/Checklist de entrada]\nCliente ciente das condições de entrada: sim.'};
  const h=await harness({orders:[original],customers:[{id:'client-a',name:'Cliente Atual',branch_id:'branch-a'}]});
- const duplicate=()=>view.root.findByProps({'aria-label':'Duplicar OS #042'});
- assert.equal(duplicate().props.disabled,true);
+ const actions=()=>view.root.findByProps({label:'Ações da OS #042'}).props.actions;
+ const duplicate=()=>actions().find(entry=>entry.label==='Duplicar');
+ assert.deepEqual(Array.from(actions(), entry=>entry.label), ['Duplicar', 'Imprimir', 'Baixar PDF']);
+ assert.equal(duplicate().disabled,true);
  await act(async()=>view.root.findByProps({'aria-label':'Fechar formulário de nova OS'}).props.onClick());
- await act(async()=>duplicate().props.onClick());
+ await act(async()=>duplicate().run());
  const form=view.root.findByProps({'aria-label':'Nova ordem de serviço'});
  assert.equal(form.findAllByType('select').some(node=>node.props.value==='client-a'),true);
  assert.equal(form.findByProps({placeholder:'Modelo, patrimônio, placa, etiqueta...'}).props.value,'A');
@@ -438,4 +444,35 @@ test('OS details show recorded part cost and gross margin without treating legac
   } : undefined });
   assert.match(rendered(), /A margem bruta desta OS está incompleta/);
   assert.doesNotMatch(rendered(), /Margem bruta estimada:/);
+});
+
+test('menu edits the selected OS and exports its saved data within the active branch', async () => {
+  const saved = { ...orderB, customer_name: 'Cliente atualizado' };
+  const parts = [{ id: 'part-1', product_name: 'Peça avulsa', quantity: 1, unit_price: 30 }];
+  const popup = { close() {} };
+  const calls = [];
+  const h = await harness({
+    orders: [orderA, orderB],
+    openWindow: () => { calls.push('open'); return popup; },
+    read(query) {
+      if (query.table === 'service_orders' && query.id === saved.id) return { data: saved, error: null };
+      if (query.table === 'service_order_items' && query.service_order_id === saved.id) return { data: parts, error: null };
+    },
+    printOrder: async (order, items, _details, _template, _customer, window) => { calls.push(['print', order, items, window]); },
+    downloadPdf: async (order, items) => { calls.push(['pdf', order, items]); },
+  });
+  const action = label => view.root.findByProps({ label: 'Ações da OS #order-b' }).props.actions.find(entry => entry.label === label);
+  await act(async () => {
+    action('Imprimir').run();
+    assert.deepEqual(calls, ['open']);
+  });
+  await act(async () => action('Baixar PDF').run());
+  assert.deepEqual(calls, ['open', ['print', saved, parts, popup], ['pdf', saved, parts]]);
+  for (const query of h.queries.filter(entry => entry.id === saved.id || entry.service_order_id === saved.id)) {
+    assert.equal(query.user_id, 'owner');
+    assert.equal(query.branch_id, 'branch-a');
+  }
+  await act(async () => action('Editar').run());
+  assert.match(rendered(), /Equipamento B/);
+  assert.ok(view.root.findByType('form'));
 });

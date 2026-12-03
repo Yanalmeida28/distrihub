@@ -29,7 +29,7 @@ export function SaleActionsMenu(props: Props) {
   return <ActionsMenu actions={actions} label="Ações da venda" />;
 }
 
-export function ActionsMenu({ actions, label, disabled = false }: { actions: { label: string; icon: LucideIcon; run: () => void; danger?: boolean }[]; label: string; disabled?: boolean }) {
+export function ActionsMenu({ actions, label, disabled = false }: { actions: { label: string; icon: LucideIcon; run: () => void; danger?: boolean; disabled?: boolean }[]; label: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
@@ -45,7 +45,7 @@ export function ActionsMenu({ actions, label, disabled = false }: { actions: { l
       left: Math.max(8, Math.min(rect.right - menu.current.offsetWidth, window.innerWidth - menu.current.offsetWidth - 8)),
       top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8)),
     });
-    menu.current.querySelector('button')?.focus();
+    menu.current.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -71,7 +71,7 @@ export function ActionsMenu({ actions, label, disabled = false }: { actions: { l
     </button>
     {open && createPortal(
       <div ref={menu} id={id} role="menu" aria-label={label} className="sale-actions-menu" style={position} onKeyDown={(event) => {
-        const buttons = Array.from(menu.current?.querySelectorAll('button') ?? []);
+        const buttons = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus(); }
         if (event.key === 'Tab') setOpen(false);
@@ -81,7 +81,7 @@ export function ActionsMenu({ actions, label, disabled = false }: { actions: { l
           buttons[next]?.focus();
         }
       }}>
-        {actions.map(({ label, icon: Icon, run, danger }) => <button key={label} type="button" role="menuitem" className={danger ? 'sale-actions-danger' : undefined} onClick={() => {
+        {actions.map(({ label, icon: Icon, run, danger, disabled: inactive }) => <button key={label} type="button" role="menuitem" disabled={inactive} className={danger ? 'sale-actions-danger' : undefined} onClick={() => {
           setOpen(false);
           trigger.current?.focus();
           run();
