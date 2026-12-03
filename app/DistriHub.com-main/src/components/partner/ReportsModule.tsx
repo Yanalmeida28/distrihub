@@ -434,6 +434,8 @@ function FinancialReport({ timeZone, canExport = false, sales, allSales, product
   const paymentTypes: { key: string; label: string; icon: typeof CreditCard; color: string }[] = [
     { key: 'pix', label: 'PIX', icon: CreditCard, color: '#5bbc87' },
     { key: 'cartao', label: 'Cartão', icon: CreditCard, color: '#55adf1' },
+    { key: 'cartao_credito', label: 'Cartão de crédito', icon: CreditCard, color: '#3b9bed' },
+    { key: 'cartao_debito', label: 'Cartão de débito', icon: CreditCard, color: '#5fd0d1' },
     { key: 'dinheiro', label: 'Dinheiro', icon: Banknote, color: '#5fd0d1' },
     { key: 'faturado', label: 'Crédito/B2B (Faturado)', icon: Wallet, color: '#a78bfa' },
     { key: 'rma', label: 'Crédito de RMA', icon: Wallet, color: '#dc8bc7' },

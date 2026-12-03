@@ -10,7 +10,7 @@ import type { PartnerSale, SalePayment, PartnerCustomer, PartnerSalesperson, Sal
 import type { CustomPriceList } from '../../lib/pdv';
 import { OpenOrderItemsEditor } from './OpenOrderItemsEditor';
 import { money } from '../../utils';
-import { draftPayments, emptySplitPaymentDraft, splitPaymentDraft, splitPaymentError, pdvErrorMessage, saleChargeTotal } from '../../lib/pdv';
+import { draftPayments, emptySplitPaymentDraft, splitPaymentDraft, splitPaymentError, pdvErrorMessage, saleChargeTotal, salePaymentLabels } from '../../lib/pdv';
 import { SaleActionsMenu } from './SaleActionsMenu';
 import { printSale, type ReceiptDetails } from '../../lib/salePrint';
 import { directOrderEmailEnabled, sendOrderQuoteEmail } from '../../lib/orderEmail';
@@ -460,7 +460,7 @@ export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditP
                       <span className="rma-status-badge" data-tone={st.tone} style={{ color: st.color, borderColor: st.color, backgroundColor: `${st.color}18` }}>{st.label}</span>
                     </td>
                     <td data-label="Pagamento">
-                      <small className="open-order-secondary">{s.payment_method ?? 'A definir'}</small>
+                      <small className="open-order-secondary">{salePaymentLabels?.[s.payment_method ?? ''] ?? s.payment_method ?? 'A definir'}</small>
                       <span className="rma-status-badge" data-tone={pst.tone} style={{ color: pst.color, borderColor: pst.color, backgroundColor: `${pst.color}18` }}>{pst.label}</span>
                       {s.online_payment && <small className="open-order-secondary">Pagamento online</small>}
                     </td>
@@ -539,10 +539,12 @@ export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditP
                 style={{ width: '100%', marginTop: '6px' }}
               >
                 <option value="pix">PIX</option>
-                <option value="cartao">Cartão</option>
+                <option value="cartao_credito">Cartão de crédito</option>
+                <option value="cartao_debito">Cartão de débito</option>
+                {finalizePayment === 'cartao' && <option value="cartao">Cartão (tipo não informado)</option>}
                 <option value="dinheiro">Dinheiro</option>
                 <option value="faturado">Faturado</option>
-                <option value="misto">Dividido (dinheiro / PIX / cartão)</option>
+                <option value="misto">Pagamento dividido</option>
               </select>
             </label>
             {finalizePayment === 'misto' && <SplitPaymentFields total={saleChargeTotal(finalizeTarget)} value={finalizeDraft} onChange={setFinalizeDraft} disabled={isFinalizing} />}

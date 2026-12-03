@@ -205,3 +205,21 @@ test('Premium without a configured product price is blocked with a visible expla
  assert.match(JSON.stringify(view.toJSON()),/Defina um preço Premium/);
  assert.doesNotMatch(JSON.stringify(view.toJSON()),/Tabela aplicada/);
 });
+
+test('PDV sends credit and debit as distinct payment methods', async () => {
+  const methods = [];
+  const props = { ...base, currentRole: 'gerente', onCreateSale: async sale => {
+    methods.push(sale.payment_method);
+    return { ...sale, id: 'completed-' + methods.length };
+  } };
+  for (const [method, label] of [['cartao_credito', 'Cartão de crédito'], ['cartao_debito', 'Cartão de débito']]) {
+    if (view) await act(async () => view.unmount());
+    await act(async () => { view = TestRenderer.create(wrapped(components.PdvModule, props, method)); });
+    await add();
+    const field = view.root.findByProps({ className: 'pdv-payment-method-field' }).findByType('select');
+    assert.equal(field.findByProps({ value: method }).children.join(''), label);
+    await act(async () => field.props.onChange({ target: { value: method } }));
+    await act(async () => view.root.findByProps({ className: 'module-cancel-btn pdv-checkout-btn' }).props.onClick());
+  }
+  assert.deepEqual(methods, ['cartao_credito', 'cartao_debito']);
+});

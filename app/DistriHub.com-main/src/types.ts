@@ -255,7 +255,8 @@ export interface SaleItem {
   unit_price: number;
 }
 
-export interface SalePayment { method: 'dinheiro' | 'pix' | 'cartao' | 'credito_rma'; amount: number; }
+export type ImmediateSalePaymentMethod = 'dinheiro' | 'pix' | 'cartao' | 'cartao_credito' | 'cartao_debito';
+export interface SalePayment { method: ImmediateSalePaymentMethod | 'credito_rma'; amount: number; }
 
 export interface PartnerSale {
   observations?: string | null;
@@ -421,7 +422,7 @@ export interface RmaAttachment { kind: 'before' | 'after' | 'defect'; name: stri
 export interface RmaRequest {
   refund_amount?: number;
   refund_request_id?: string | null;
-  refund_method?: 'dinheiro' | 'pix' | 'cartao' | null;
+  refund_method?: ImmediateSalePaymentMethod | null;
   refund_reason?: string | null;
   refunded_at?: string | null;
   destination?: 'avaliacao' | 'avaria' | 'fornecedor' | 'estoque';

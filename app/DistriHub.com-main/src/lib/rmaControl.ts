@@ -25,7 +25,7 @@ export function rmaControl(rows: RmaRequest[], products: PartnerProduct[], sales
   const productMap = new Map(products.map(product => [product.id, product]));
   const saleMap = new Map(sales.map(sale => [sale.id, sale]));
   let credits = 0, used = 0, creditUnknown = false;
-  const refunds = { dinheiro: 0, pix: 0, cartao: 0 };
+  const refunds = { dinheiro: 0, pix: 0, cartao: 0, cartao_credito: 0, cartao_debito: 0 };
   for (const rma of rows) {
     const quantity = Number(rma.quantity ?? 1);
     const group = groups[rmaDestination(rma)]; group.quantity += quantity;

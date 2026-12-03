@@ -45,8 +45,10 @@ export function PreSaleCheckout({ sale, selectedBranchId, canCheckout, onFinaliz
     <label>Forma de pagamento
       <select value={paymentMethod} disabled={saving || !available} onChange={event => setPaymentMethod(event.target.value)}>
         <option value="pix">PIX</option><option value="dinheiro">Dinheiro</option>
-        <option value="cartao">Cartão</option><option value="faturado">Faturado</option>
-        <option value="misto">Dividido (dinheiro / PIX / cartão)</option>
+        <option value="cartao_credito">Cartão de crédito</option>
+        <option value="cartao_debito">Cartão de débito</option>
+        {paymentMethod === 'cartao' && <option value="cartao">Cartão (tipo não informado)</option>}<option value="faturado">Faturado</option>
+        <option value="misto">Pagamento dividido</option>
       </select>
     </label>
     {paymentMethod === 'misto' && <SplitPaymentFields total={saleChargeTotal(sale)} value={paymentDraft} onChange={setPaymentDraft} disabled={saving || !available} />}

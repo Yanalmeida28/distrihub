@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import type { RmaRequest } from '../../types';
+import type { ImmediateSalePaymentMethod, RmaRequest } from '../../types';
 import { OperationAttempts } from '../../lib/operationAttempts';
 import { cashAmount } from '../../lib/cashRegister';
 import { isDefinitiveSaleRejection, pdvErrorMessage } from '../../lib/pdv';
 
-export type RmaRefundHandler = (id: string, amount: number, method: 'dinheiro' | 'pix' | 'cartao', reason: string, requestId: string) => Promise<void>;
-type Payload = { amount: number; method: 'dinheiro' | 'pix' | 'cartao'; reason: string };
+export type RmaRefundHandler = (id: string, amount: number, method: ImmediateSalePaymentMethod, reason: string, requestId: string) => Promise<void>;
+type Payload = { amount: number; method: ImmediateSalePaymentMethod; reason: string };
 
 export function RmaRefundForm({ rma, onConfirm, onClose }: { rma: RmaRequest; onConfirm: RmaRefundHandler; onClose: () => void }) {
   const scope = `${rma.user_id}:${rma.branch_id}`;
@@ -49,7 +49,7 @@ export function RmaRefundForm({ rma, onConfirm, onClose }: { rma: RmaRequest; on
     {pending && <p role="status">Existe uma tentativa sem confirmação. Recuperar reutiliza os mesmos dados e não registra um segundo reembolso.</p>}
     <fieldset disabled={busy || Boolean(pending) || Boolean(initial.error)}>
       <label>Valor devolvido (R$)<input aria-label="Valor do reembolso" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} required /></label>
-      <label>Forma do recebimento a estornar<select aria-label="Forma do reembolso" value={method} onChange={event => setMethod(event.target.value as Payload['method'])}><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="cartao">Cartão</option></select></label>
+      <label>Forma do recebimento a estornar<select aria-label="Forma do reembolso" value={method} onChange={event => setMethod(event.target.value as Payload['method'])}><option value="dinheiro">Dinheiro</option><option value="pix">PIX</option><option value="cartao_credito">Cartão de crédito</option><option value="cartao_debito">Cartão de débito</option><option value="cartao">Cartão (tipo não informado)</option></select></label>
       <label>Motivo / comprovante<textarea aria-label="Motivo do reembolso" value={reason} onChange={event => setReason(event.target.value)} maxLength={500} required /></label>
     </fieldset>
     <p>O valor não pode superar os itens devolvidos nem o saldo recebido nessa forma. Crédito e reembolso são alternativas para a mesma solicitação.</p>

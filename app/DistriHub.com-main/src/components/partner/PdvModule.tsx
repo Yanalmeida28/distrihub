@@ -1195,10 +1195,12 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
                       Forma de Pagamento
                       <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} disabled={!canCheckout}>
                         <option value="pix">PIX</option>
-                        <option value="cartao">Cartão</option>
+                        <option value="cartao_credito">Cartão de crédito</option>
+                        <option value="cartao_debito">Cartão de débito</option>
+                        {paymentMethod === 'cartao' && <option value="cartao">Cartão (tipo não informado)</option>}
                         <option value="dinheiro">Dinheiro</option>
                         <option value="faturado">Faturado B2B</option>
-                        <option value="misto">Dividido (dinheiro / PIX / cartão)</option>
+                        <option value="misto">Pagamento dividido</option>
                       </select>
                     </label>
                     {!activeSalespersonId && (

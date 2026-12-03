@@ -1073,3 +1073,40 @@ test('completion backfill recovers cash evidence for legacy services and leaves 
  const rows=(await sql('SELECT id,completed_at FROM partner_sales')).rows;
  assert.ok(rows.find(r=>r.id===sold.id).completed_at);assert.equal(rows.find(r=>r.id===unknown).completed_at,null);
 });
+
+test('credit and debit cards stay distinct in closed cash, cancellation and refunds', async () => {
+  await db.exec(`ALTER TABLE rma_requests_v2 ADD COLUMN branch_id uuid,
+    ADD COLUMN customer_id uuid, ADD COLUMN credit_amount numeric NOT NULL DEFAULT 0,
+    ADD COLUMN updated_at timestamptz;`);
+  await db.exec(await read('../migrations/20261013190858_rma_customer_refunds.sql'));
+  await db.exec(await read('../migrations/20261203174000_pdv_credit_and_debit_cards.sql'));
+
+  const session = await mutate('abrir', 20);
+  const credit = await sale({ method: 'cartao_credito' });
+  const debit = await sale({ method: 'cartao_debito' });
+  const legacy = await sale({ method: 'cartao' });
+  const mixed = await splitSale({ parts: [
+    { method: 'dinheiro', amount: 15 }, { method: 'pix', amount: 20 },
+    { method: 'cartao_credito', amount: 45 }, { method: 'cartao_debito', amount: 35 },
+  ] });
+  await sale(credit);
+  const canceled = await sale({ method: 'cartao_credito' });
+  await cancelHistory(canceled.id);
+  const savedMethods = (await sql('SELECT payment_method FROM partner_sales WHERE id = ANY($1) ORDER BY payment_method',
+    [[credit.id, debit.id, legacy.id, mixed.id]])).rows.map(row => row.payment_method);
+  assert.deepEqual(savedMethods, ['cartao', 'cartao_credito', 'cartao_debito', 'misto']);
+
+  await mutate('fechar', 35, { session });
+  const closed = (await sql('SELECT expected_amount, difference, closing_totals FROM partner_cash_sessions WHERE id=$1', [session])).rows[0];
+  assert.equal(Number(closed.expected_amount), 35);
+  assert.equal(Number(closed.difference), 0);
+  assert.deepEqual(closed.closing_totals, { dinheiro: 15, pix: 20, cartao: 100, cartao_credito: 145, cartao_debito: 135, faturado: 0 });
+  const refundSession = await mutate('abrir', 0);
+  const refund = (method, saleId) => sql('SELECT record_partner_cash_refund($1,NULL,NULL,$2,$3,10,$4,NULL,NULL,$5,$6)',
+    [branch, refundSession, saleId, 'Estorno confirmado', randomUUID(), method]);
+  await assert.rejects(refund('cartao_credito', debit.id), /elegível/);
+  await refund('cartao_debito', debit.id);
+  await refund('cartao_credito', credit.id);
+  assert.deepEqual((await sql('SELECT partner_cash_private.totals($1) AS totals', [refundSession])).rows[0].totals,
+    { dinheiro: 0, pix: 0, cartao: 0, cartao_credito: -10, cartao_debito: -10, faturado: 0 });
+});

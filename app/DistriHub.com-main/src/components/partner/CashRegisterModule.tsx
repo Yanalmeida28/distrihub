@@ -132,7 +132,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const managers = salespeople.filter(p => p.is_active && ['administrador', 'gerente'].includes(p.role));
   const originalSaleMovements = movements.filter(movement => movement.kind === 'venda');
   const eligiblePayments = (saleId: string) => originalSaleMovements.filter(original =>
-    original.sale_id === saleId && ['dinheiro', 'pix', 'cartao'].includes(original.payment_method) &&
+    original.sale_id === saleId && ['dinheiro', 'pix', 'cartao', 'cartao_credito', 'cartao_debito'].includes(original.payment_method) &&
     sessions.some(session => session.id === original.session_id && session.closed_at));
   const paymentRemaining = (original: CashMovement) => Math.round((Number(original.amount) - movements
     .filter(movement => movement.sale_id === original.sale_id && movement.payment_method === original.payment_method && ['devolucao', 'estorno'].includes(movement.kind))
@@ -175,7 +175,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
           throw new Error('A solicitação de devolução pendente está incompleta.');
         }
         if (!recovery && (!selectedRefundSale || !refundOriginal ||
-          !['dinheiro', 'pix', 'cartao'].includes(refundOriginal.payment_method) ||
+          !['dinheiro', 'pix', 'cartao', 'cartao_credito', 'cartao_debito'].includes(refundOriginal.payment_method) ||
           request.amount > refundRemaining)) {
           throw new Error('Selecione uma venda elegível e informe um valor dentro do saldo disponível.');
         }

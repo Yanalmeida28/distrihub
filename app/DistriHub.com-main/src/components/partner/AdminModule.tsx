@@ -1,4 +1,4 @@
-import { saleRevenuePayments, salePaymentDescription } from '../../lib/pdv';
+import { saleRevenuePayments, salePaymentDescription, salePaymentLabels } from '../../lib/pdv';
 import { buildCsv, escapeHtml } from '../../lib/exportSafety';
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState, useId, type ReactNode } from 'react';
 import {
@@ -1008,7 +1008,7 @@ function ExecutiveDashboard({
                     <div key={p.method} className="admin-legend-row">
                       <span className="admin-legend-dot" style={{ background: paymentColors[i % paymentColors.length] }} />
                       <Icon size={13} />
-                      <span className="admin-legend-label">{p.method}</span>
+                      <span className="admin-legend-label">{salePaymentLabels?.[p.method] ?? p.method}</span>
                       <strong>{money.format(p.amount)}</strong>
                       <small>{p.percentage.toFixed(1)}%</small>
                     </div>

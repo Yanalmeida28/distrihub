@@ -371,7 +371,7 @@ export function RmaModule({
             {canDelete && <><p>Custo: {money.format(group.cost / 100)}{group.estimated ? ' (estimado em parte)' : ''}</p>{group.unknown > 0 && <small>{group.unknown} peça(s) sem custo disponível</small>}</>}
           </div>)}
           <div className="orders-summary-card"><small>Créditos gerados</small><strong>{money.format(control.credits)}</strong><p>Utilizados: {money.format(control.used)}</p><small>Disponíveis: {control.available === null ? 'Saldo indisponível' : money.format(control.available)}</small></div>
-          <div className="orders-summary-card"><small>Reembolsado aos clientes</small><strong>{money.format(control.refunded)}</strong><p>Dinheiro: {money.format(control.refunds.dinheiro ?? 0)}<br />PIX: {money.format(control.refunds.pix ?? 0)}<br />Cartão: {money.format(control.refunds.cartao ?? 0)}</p></div>
+          <div className="orders-summary-card"><small>Reembolsado aos clientes</small><strong>{money.format(control.refunded)}</strong><p>Dinheiro: {money.format(control.refunds.dinheiro ?? 0)}<br />PIX: {money.format(control.refunds.pix ?? 0)}<br />Cartão: {money.format(control.refunds.cartao ?? 0)}{Boolean(control.refunds.cartao_credito) && <><br />Cartão de crédito: {money.format(control.refunds.cartao_credito)}</>}{Boolean(control.refunds.cartao_debito) && <><br />Cartão de débito: {money.format(control.refunds.cartao_debito)}</>}</p></div>
         </div>
         {canDelete && <p>Custos usam o histórico da venda quando disponível; o custo atual é uma estimativa. Peças sem custo não entram no total monetário. No fornecedor indica peças cujo retorno ainda está pendente.</p>}
       </div>

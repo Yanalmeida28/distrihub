@@ -142,7 +142,7 @@ function FinancialScreen({ invoices, creditLimit, creditUsed, onPayInvoice, rmaR
         <p>Saídas registradas no Caixa. Estes valores não são créditos disponíveis nem novos recebimentos.</p>
         {rmaRequests.filter(rma => Number(rma.refund_amount) > 0).map(rma => <p key={rma.id}>
           <strong>{rma.customer_name} · {money.format(Number(rma.refund_amount))}</strong><br />
-          {rma.product_name} · {rma.refund_method === 'pix' ? 'PIX' : rma.refund_method === 'cartao' ? 'Cartão' : 'Dinheiro'} · {rma.refunded_at ? new Date(rma.refunded_at).toLocaleDateString('pt-BR') : ''}<br />
+          {rma.product_name} · {rma.refund_method === 'pix' ? 'PIX' : rma.refund_method === 'cartao' ? 'Cartão' : rma.refund_method === 'cartao_credito' ? 'Cartão de crédito' : rma.refund_method === 'cartao_debito' ? 'Cartão de débito' : 'Dinheiro'} · {rma.refunded_at ? new Date(rma.refunded_at).toLocaleDateString('pt-BR') : ''}<br />
           {rma.refund_reason}
         </p>)}
       </details>}

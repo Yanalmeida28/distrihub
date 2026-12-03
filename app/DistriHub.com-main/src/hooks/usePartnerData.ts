@@ -29,6 +29,7 @@ import type {
   PartnerSalesperson,
   PartnerSale,
   SalePayment,
+  ImmediateSalePaymentMethod,
   PartnerSupplier,
   PermissionOverride,
   RmaPayload,
@@ -2764,7 +2765,7 @@ read('sales', (signal) => fetchAllPages((from, to) => client
     }
   }, [requireIdentity,data.rmas]);
 
-  const refundRma = useCallback(async (id: string, amount: number, method: 'dinheiro' | 'pix' | 'cartao', reason: string, requestId: string, operatorId: string | null, operatorPin: string | null) => {
+  const refundRma = useCallback(async (id: string, amount: number, method: ImmediateSalePaymentMethod, reason: string, requestId: string, operatorId: string | null, operatorPin: string | null) => {
     const currentIdentity = requireIdentity();
     const scope = currentIdentity.authUserId + ':' + currentIdentity.companyUserId;
     if (!supabase) throw new Error('Supabase não configurado.');

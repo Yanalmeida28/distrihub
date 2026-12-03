@@ -48,10 +48,14 @@ export function CashOverview({ timeZone, branchId, branchName, sessions, movemen
       <label>Situação<select aria-label="Situação dos caixas" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}><option value="abertos">Abertos</option><option value="fechados">Fechados</option><option value="todos">Todos</option></select></label>
       <label>Operador<input aria-label="Buscar operador nos caixas" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="Buscar pelo nome" /></label>
     </div>
-    <div className="stock-table-wrap cash-overview-wrap"><table className="rma-table cash-overview-table"><thead><tr><th>Operador</th><th>Abertura</th><th>Situação</th><th>Dinheiro esperado</th><th>PIX líquido</th><th>Cartão líquido</th><th>Faturado a receber</th><th>Diferença no fechamento</th><th>Relatório</th></tr></thead><tbody>
+    <div className="stock-table-wrap cash-overview-wrap"><table className="rma-table cash-overview-table"><thead><tr><th>Operador</th><th>Abertura</th><th>Situação</th><th>Dinheiro esperado</th><th>PIX líquido</th><th>Cartões líquidos</th><th>Faturado a receber</th><th>Diferença no fechamento</th><th>Relatório</th></tr></thead><tbody>
       {filtered.slice(currentPage * 25, (currentPage + 1) * 25).map(({ session, totals, expected }) => <tr key={session.id}>
         <td data-label="Operador" className="cash-overview-operator">{session.operator_name}</td><td data-label="Abertura">{new Date(session.opened_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)}</td><td data-label="Situação">{session.closed_at ? 'Fechado' : 'Aberto'}</td>
-        <td data-label="Dinheiro esperado">{money.format(expected)}</td><td data-label="PIX líquido">{money.format(totals.pix ?? 0)}</td><td data-label="Cartão líquido">{money.format(totals.cartao ?? 0)}</td><td data-label="Faturado a receber">{money.format(totals.faturado ?? 0)}</td>
+        <td data-label="Dinheiro esperado">{money.format(expected)}</td><td data-label="PIX líquido">{money.format(totals.pix ?? 0)}</td><td data-label="Cartões líquidos">
+          {totals.cartao_credito !== undefined && <div>Crédito: {money.format(totals.cartao_credito)}</div>}
+          {totals.cartao_debito !== undefined && <div>Débito: {money.format(totals.cartao_debito)}</div>}
+          {(totals.cartao || (totals.cartao_credito === undefined && totals.cartao_debito === undefined)) ? <div>{money.format(totals.cartao ?? 0)}</div> : null}
+        </td><td data-label="Faturado a receber">{money.format(totals.faturado ?? 0)}</td>
         <td data-label="Diferença no fechamento">{session.closed_at && session.difference != null ? money.format(Number(session.difference)) : '—'}</td>
         <td data-label="Relatório" className="cash-overview-actions"><button type="button" className="rma-advance-btn" onClick={() => onViewReport(session.id)}>Ver relatório</button></td>
       </tr>)}

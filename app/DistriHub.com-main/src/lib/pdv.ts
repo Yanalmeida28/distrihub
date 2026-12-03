@@ -49,9 +49,10 @@ export function saleChargeTotal(sale: { total: number; freight_fee?: number }): 
   return (Math.round(sale.total * 100) + Math.round((sale.freight_fee ?? 0) * 100)) / 100;
 }
 
-export type SplitPaymentDraft = Record<'dinheiro' | 'pix' | 'cartao', string>;
-export const emptySplitPaymentDraft: SplitPaymentDraft = { dinheiro: '', pix: '', cartao: '' };
-export const salePaymentLabels: Record<string, string> = { dinheiro: 'Dinheiro', pix: 'PIX', cartao: 'Cartão', faturado: 'Faturado B2B', misto: 'Pagamento dividido', credito_rma: 'Crédito de devolução' };
+const immediateSalePaymentMethods: ReadonlyArray<string> = ['cartao', 'cartao_credito', 'cartao_debito', 'dinheiro', 'pix'];
+export type SplitPaymentDraft = Record<Exclude<SalePayment['method'], 'credito_rma'>, string>;
+export const emptySplitPaymentDraft: SplitPaymentDraft = { dinheiro: '', pix: '', cartao: '', cartao_credito: '', cartao_debito: '' };
+export const salePaymentLabels: Record<string, string> = { dinheiro: 'Dinheiro', pix: 'PIX', cartao: 'Cartão', cartao_credito: 'Cartão de crédito', cartao_debito: 'Cartão de débito', faturado: 'Faturado B2B', misto: 'Pagamento dividido', credito_rma: 'Crédito de devolução' };
 
 export function splitPaymentDraft(payments: SalePayment[] = []): SplitPaymentDraft {
   const draft = { ...emptySplitPaymentDraft };
@@ -60,13 +61,13 @@ export function splitPaymentDraft(payments: SalePayment[] = []): SplitPaymentDra
 }
 
 export function draftPayments(draft: SplitPaymentDraft): SalePayment[] {
-  return (['cartao', 'dinheiro', 'pix'] as const).map(method => ({ method, amount: Number(draft[method] || 0) })).filter(payment => payment.amount !== 0);
+  return (['cartao', 'cartao_credito', 'cartao_debito', 'dinheiro', 'pix'] as const).map(method => ({ method, amount: Number(draft[method] || 0) })).filter(payment => payment.amount !== 0);
 }
 
 export function splitPaymentError(total: number, payments: SalePayment[]): string | null {
-  if (payments.some(payment => !['dinheiro', 'pix', 'cartao', 'credito_rma'].includes(payment.method) || !validSalePrice(payment.amount) || payment.amount <= 0)) return 'Informe valores de pagamento válidos com até duas casas decimais.';
+  if (payments.some(payment => (payment.method !== 'credito_rma' && !immediateSalePaymentMethods.includes(payment.method)) || !validSalePrice(payment.amount) || payment.amount <= 0)) return 'Informe valores de pagamento válidos com até duas casas decimais.';
   const hasReturnCredit = payments.some(payment => payment.method === 'credito_rma');
-  if (payments.length < (hasReturnCredit ? 1 : 2) || payments.length > (hasReturnCredit ? 4 : 3) || new Set(payments.map(payment => payment.method)).size !== payments.length) return 'Informe pelo menos duas formas de pagamento diferentes.';
+  if (payments.length < (hasReturnCredit ? 1 : 2) || payments.length > (hasReturnCredit ? 6 : 5) || new Set(payments.map(payment => payment.method)).size !== payments.length) return 'Informe pelo menos duas formas de pagamento diferentes.';
   if (payments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) !== Math.round(total * 100)) return 'A soma dos pagamentos deve ser igual ao total da venda, incluindo o frete.';
   return null;
 }
