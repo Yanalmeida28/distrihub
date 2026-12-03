@@ -180,7 +180,14 @@ test('executive dashboard includes completed OS in the chart and ranks models an
     assert.equal(chart.props.grossTotal, 250);
     assert.equal(chart.props.profitTotal, 170);
     assert.equal(chart.props.data.reduce((total, day) => total + day.net, 0), 170);
-    const rankings = renderer.root.findAllByType('ol').map(list => list.findAllByType('li').map(row => row.children.join('')));
-    assert.deepEqual(rankings, [['Galaxy A15 · 1 OS'], ['Tela Galaxy A15 · 2 un.']]);
+    const section = renderer.root.findByProps({ 'aria-label': 'Peças e serviços' });
+    assert.deepEqual(section.findAllByType('h5').map(heading => heading.children.join('')), [
+      'Top 10 peças usadas em serviços', 'Top 10 aparelhos mais atendidos',
+    ]);
+    const rankings = section.findAllByType('li').map(row => [
+      row.findByProps({ className: 'service-dashboard-item' }).children.join(''),
+      row.findByProps({ className: 'service-dashboard-count' }).children.join(''),
+    ]);
+    assert.deepEqual(rankings, [['Tela Galaxy A15', '2 un.'], ['Galaxy A15', '1 OS']]);
   } finally { await act(async () => renderer.unmount()); }
 });

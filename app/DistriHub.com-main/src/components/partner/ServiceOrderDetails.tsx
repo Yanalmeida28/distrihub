@@ -2,6 +2,7 @@ import { printServiceOrder } from '../../lib/serviceOrderPrint';
 import { checklistItems, checklistResults, checklistComplete, checklistText, readChecklist, withoutExitChecklist, type Checklist } from '../../lib/serviceChecklist';
 import type { ReceiptDetails } from '../../lib/salePrint';
 import { useEffect, useRef, useState } from 'react';
+import { Package } from 'lucide-react';
 import type { PartnerCustomer, ServiceOrder, ServiceOrderItem, ServiceOrderPhoto, ServiceOrderStatus, ServiceOrderApprovalStatus } from '../../types';
 import { supabase } from '../../lib/supabase';
 import { changeServicePhoto, compressServicePhoto, servicePartPrice, uploadServicePhotos } from '../../lib/serviceOrders';
@@ -249,7 +250,30 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
       <button type="submit" className="module-submit-btn">{busy ? 'Salvando...' : 'Salvar situação'}</button>
     </fieldset></form>
     {order.approval_notes?.includes('[Checklist de saída]') && <section aria-label="Vistoria de saída salva"><h4>Vistoria de saída salva</h4><p style={{ whiteSpace: 'pre-wrap' }}>{order.approval_notes}</p></section>}
-    <h4>Peças e serviços</h4>{parts.map(p => <p key={p.id}>{p.product_name}{!p.product_id && ' (peça manual / terceiros)'} · {p.quantity} × {money.format(Number(p.unit_price))}</p>)}
+    {printReady && (
+      <section className="service-order-parts" aria-label="Peças e serviços">
+        <header className="service-order-parts-heading">
+          <span className="module-icon"><Package size={19} aria-hidden="true" /></span>
+          <h4>Peças e serviços</h4>
+        </header>
+        {parts.length ? (
+          <ul className="service-order-parts-list" role="list">
+            {parts.map(part => (
+              <li key={part.id}>
+                <div>
+                  <strong>{part.product_name}</strong>
+                  {!part.product_id && <small>Peça avulsa</small>}
+                </div>
+                <div className="service-order-part-price">
+                  <strong>{money.format(part.quantity * Number(part.unit_price))}</strong>
+                  <small>{part.quantity} × {money.format(Number(part.unit_price))}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : <p>Nenhuma peça ou serviço discriminado.</p>}
+      </section>
+    )}
     {costAccess && order.status !== 'cancelada' && <section aria-label="Custos das peças avulsas" className="service-order-costs">
       <h4>Custos das peças avulsas</h4>
       {costFeedback && <p role={costFeedback.error ? 'alert' : 'status'}>{costFeedback.message}</p>}

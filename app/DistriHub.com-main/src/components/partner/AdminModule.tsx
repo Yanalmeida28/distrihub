@@ -1,10 +1,10 @@
 import { saleRevenuePayments, salePaymentDescription } from '../../lib/pdv';
 import { buildCsv, escapeHtml } from '../../lib/exportSafety';
-import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState, useId, type ReactNode } from 'react';
 import {
   Shield, BarChart3, Users, TrendingUp, TrendingDown,
   DollarSign, Wallet, Percent, AlertCircle,
-  Boxes, FileText, Settings, Package,
+  Boxes, ClipboardCheck, FileText, Settings, Package,
   CreditCard, Smartphone, Receipt,
   Building2, Download, Calendar, UserCheck,
   PieChart, LineChart as LineChartIcon, MapPin, Lightbulb,
@@ -26,6 +26,7 @@ import { financialAccounts, type PayableAccount } from '../../lib/accounts';
 import { legacyCostSalesCount } from '../../lib/reportMetrics';
 import type { FinancialRecovery } from '../../lib/invoicePayments';
 import { completedServiceOrders, serviceOrderPeriod } from '../../lib/serviceOrderMetrics';
+import './AdminServiceDashboard.css';
 import type { PartnerInvoice, RmaRequest, ServiceOrder, ServiceOrderItem } from '../../types';
 import type {
   PartnerSale, PartnerProduct, PartnerSalesperson, SalespersonRole,
@@ -34,6 +35,39 @@ import type {
 } from '../../types';
 
 const BusinessIntelligenceModule = lazy(() => import('./BusinessIntelligenceModule').then(module => ({ default: module.BusinessIntelligenceModule })));
+
+function MaintenanceRanking({ kind, rows }: {
+  kind: 'parts' | 'models';
+  rows: ReturnType<typeof serviceOrderPeriod>['parts'];
+}) {
+  const titleId = useId();
+  const parts = kind === 'parts';
+  const Icon = parts ? Package : Smartphone;
+  const maximum = rows[0]?.count || 1;
+
+  return (
+    <section className="admin-dashboard-card service-dashboard-ranking" aria-labelledby={titleId}>
+      <header className="service-dashboard-heading">
+        <span className="module-icon"><Icon size={19} aria-hidden="true" /></span>
+        <h5 id={titleId}>{parts ? 'Top 10 peças usadas em serviços' : 'Top 10 aparelhos mais atendidos'}</h5>
+      </header>
+      {rows.length ? (
+        <ol className="service-dashboard-ranking-list" role="list">
+          {rows.map(({ name, count }, index) => (
+            <li key={name}>
+              <span className="service-dashboard-rank">{index + 1}º</span>
+              <span className="service-dashboard-item">{name}</span>
+              <strong className="service-dashboard-count">{count.toLocaleString('pt-BR')} {parts ? 'un.' : 'OS'}</strong>
+              <span className="service-dashboard-bar" aria-hidden="true">
+                <span style={{ width: (count / maximum) * 100 + '%' }} />
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="service-dashboard-empty">{parts ? 'Nenhuma peça registrada nas OS concluídas do período.' : 'Nenhum aparelho identificado nas OS concluídas do período.'}</p>}
+    </section>
+  );
+}
 
 function safeItems(sale: PartnerSale): SaleItem[] {
   return Array.isArray(sale.items) ? sale.items : [];
@@ -894,20 +928,42 @@ function ExecutiveDashboard({
       <h4 className="report-section-title"><LineChartIcon size={16} /> Faturamento × Lucro bruto estimado</h4>
       {range.end.getTime() - range.start.getTime() > 90 * 86400000 && <p>Período agrupado em até 90 intervalos. Cada ponto soma vendas e OS do intervalo, cobrindo o período inteiro.</p>}
       {current.grossRevenue !== null && current.netRevenue !== null && <DailyRevenueChart timeZone={timeZone} data={dailyData} grossTotal={current.grossRevenue} profitTotal={current.netRevenue} />}
-      {(currentServices.missingCost > 0 || currentServices.missingRevenue > 0 || undated > 0) && <p role="status">
-        Há OS com dados incompletos: {currentServices.missingCost} sem custo completo no período, {currentServices.missingRevenue} com valor inválido e {undated} sem data de conclusão confirmada.
-      </p>}
-      {serviceOrders && <p>Receita das OS concluídas: <strong>{executiveAmount(currentServices.missingRevenue || undated ? null : currentServices.revenue)}</strong></p>}
-      {serviceOrders && <div className="admin-dashboard-row">
-        {[{ title: '10 modelos com mais manutenções', rows: currentServices.models, unit: 'OS' },
-          { title: '10 peças mais usadas nas manutenções', rows: currentServices.parts, unit: 'un.' }].map(({ title, rows, unit }) => (
-          <section className="admin-dashboard-card" key={title}>
-            <h4 className="report-section-title">{title}</h4>
-            {rows.length ? <ol>{rows.map(row => <li key={row.name}>{row.name} · {row.count} {unit}</li>)}</ol>
-              : <p>Nenhum registro identificado nas OS concluídas do período.</p>}
-          </section>
-        ))}
-      </div>}
+      {serviceOrders && (
+        <section className="service-dashboard" aria-label="Peças e serviços">
+          <div className="admin-dashboard-card service-dashboard-summary">
+            <header className="service-dashboard-heading">
+              <span className="module-icon"><ClipboardCheck size={20} aria-hidden="true" /></span>
+              <h4>Peças e serviços</h4>
+            </header>
+            <dl className="service-dashboard-totals">
+              <div>
+                <dt>OS concluídas</dt>
+                <dd>{currentServices.orders.toLocaleString('pt-BR')}</dd>
+              </div>
+              <div>
+                <dt>Receita das OS concluídas</dt>
+                <dd>{executiveAmount(currentServices.missingRevenue || undated ? null : currentServices.revenue)}</dd>
+              </div>
+            </dl>
+            {(currentServices.missingCost > 0 || currentServices.missingRevenue > 0 || undated > 0) && (
+              <div className="service-dashboard-notice" role="status">
+                <AlertCircle size={17} aria-hidden="true" />
+                <span>
+                  Há OS com dados incompletos: {[
+                    currentServices.missingCost > 0 && currentServices.missingCost + ' sem custo completo no período',
+                    currentServices.missingRevenue > 0 && currentServices.missingRevenue + ' com valor inválido',
+                    undated > 0 && undated + ' sem data de conclusão confirmada',
+                  ].filter(Boolean).join(' · ')}.
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="admin-dashboard-row service-dashboard-rankings">
+            <MaintenanceRanking kind="parts" rows={currentServices.parts} />
+            <MaintenanceRanking kind="models" rows={currentServices.models} />
+          </div>
+        </section>
+      )}
       <p className="admin-empty-hint">Lucro bruto estimado = faturamento menos os custos dos produtos vendidos e das peças das OS. Não desconta impostos e despesas operacionais.</p>
 
       {/* Profit by Category + Payment Donut */}

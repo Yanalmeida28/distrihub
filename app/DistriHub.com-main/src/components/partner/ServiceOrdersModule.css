@@ -30,3 +30,58 @@
     display: inline;
   }
 }
+
+.service-order-parts {
+  padding: 12px;
+  border: 1px solid var(--dh-border);
+  border-radius: var(--dh-radius);
+  background: var(--dh-surface);
+}
+
+.service-order-parts-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.service-order-parts-heading h4 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.service-order-parts-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.service-order-parts-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  padding: 9px 0;
+  line-height: 1.4;
+}
+
+.service-order-parts-list li + li {
+  border-top: 1px solid var(--dh-border);
+}
+
+.service-order-parts-list :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.service-order-parts-list strong {
+  font-size: 13px;
+}
+
+.service-order-parts-list small {
+  color: var(--dh-text-secondary);
+  font-size: 12px;
+}
+
+.service-order-part-price {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
