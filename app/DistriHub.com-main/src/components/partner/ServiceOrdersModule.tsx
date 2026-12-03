@@ -46,6 +46,7 @@ type Props = {
 type DraftItem = {
   product_id: string | null;
   manual_id?: string;
+  unit_cost?: number;
   name: string;
   quantity: number;
   unit_price: number;
@@ -177,6 +178,7 @@ function ServiceOrdersContent({
   const [productSearch, setProductSearch] = useSessionDraftState('service-order:product-search', '');
   const [items, setItems] = useSessionDraftState<DraftItem[]>('service-order:items', []);
   const [manualName, setManualName] = useSessionDraftState('service-order:manual-name', '');
+  const [manualCost, setManualCost] = useSessionDraftState('service-order:manual-cost', '');
   const [manualPrice, setManualPrice] = useSessionDraftState('service-order:manual-price', '');
   const [manualQuantity, setManualQuantity] = useSessionDraftState('service-order:manual-quantity', '1');
   const [entryPhotos, setEntryPhotos] = useState<Photo[]>([]);
@@ -382,14 +384,16 @@ function ServiceOrdersContent({
   function addManualPart() {
     if (saveLock.current || photoLock.current) return;
     const price = servicePartPrice(manualPrice);
+    const cost = servicePartPrice(manualCost);
+    if (!Number.isFinite(cost)) { setSaveError('Informe o custo unitário da peça. Use 0 se não houve custo.'); return; }
     const quantity = Number(manualQuantity);
     if (!manualName.trim() || manualName.trim().length > 200 || !Number.isFinite(price) || !Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
       setSaveError('Informe a descrição da peça, quantidade de 1 a 999 e preço unitário válido (ex.: 150,00).');
       return;
     }
     if (items.length >= 100) { setSaveError('A OS permite até 100 itens.'); return; }
-    setItems(current => [...current, { product_id: null, manual_id: crypto.randomUUID(), name: manualName.trim(), quantity, unit_price: price, stock: 0, is_service: false }]);
-    setManualName(''); setManualPrice(''); setManualQuantity('1'); setSaveError(null);
+    setItems(current => [...current, { product_id: null, manual_id: crypto.randomUUID(), name: manualName.trim(), quantity, unit_price: price, unit_cost: cost, stock: 0, is_service: false }]);
+    setManualName(''); setManualPrice(''); setManualCost(''); setManualQuantity('1'); setSaveError(null);
   }
 
   function removeProduct(itemKey: string) {
@@ -425,7 +429,7 @@ function ServiceOrdersContent({
     setCustomerAcknowledged(false);
     setProductSearch('');
     setItems([]);
-    setManualName(''); setManualPrice(''); setManualQuantity('1');
+    setManualName(''); setManualPrice(''); setManualCost(''); setManualQuantity('1');
     setEntryPhotos([]);
     setExitPhotos([]);
     setPhotoError(null);
@@ -550,7 +554,7 @@ function ServiceOrdersContent({
     if (customerId === manualCustomerOption && !manualCustomerName.trim()) { setSaveError('Informe o nome do cliente.'); return; }
     if (customerId === manualCustomerOption && (manualCustomerName.trim().length > 200 || manualCustomerEmail.trim().length > 320 || manualCustomerAddress.trim().length > 1000 || manualCustomerPhone.trim().length > 50)) { setSaveError('Confira os dados do cliente: nome, e-mail, endereço ou telefone excedem o limite permitido.'); return; }
     if (customerId === manualCustomerOption && manualCustomerEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(manualCustomerEmail.trim())) { setSaveError('Informe um e-mail válido para o cliente.'); return; }
-    if (manualName.trim() || manualPrice.trim()) { setSaveError('Adicione a peça manual à lista antes de salvar a OS ou limpe seus campos.'); return; }
+    if (manualName.trim() || manualPrice.trim() || manualCost.trim()) { setSaveError('Adicione a peça manual à lista antes de salvar a OS ou limpe seus campos.'); return; }
     if (items.length > 100 || items.some(item => !Number.isInteger(item.quantity) || item.quantity < 1 || !Number.isFinite(item.unit_price) || item.unit_price < 0 || Math.abs(item.unit_price * 100 - Math.round(item.unit_price * 100)) > 0.00001 || (!item.product_id && (!item.name.trim() || item.name.trim().length > 200 || item.quantity > 999 || item.unit_price > 9999999.99)))) { setSaveError('Confira a descrição, quantidade e preço das peças.'); return; }
     saveLock.current = true; setSaving(true); setSaveError(null);
     const currentScope = attemptScope;
@@ -570,7 +574,7 @@ function ServiceOrdersContent({
         ...(pendingAttempt ? (pendingAttempt.payload.warranty_terms !== undefined ? { warranty_terms: pendingAttempt.payload.warranty_terms } : {}) : { warranty_terms: warrantyTerms ?? '' }),
         notes: pendingAttempt?.payload.notes ?? notes.trim() + '\n\n' + checklistText(equipmentType, preRepairChecklist, 'entrada') + '\nCliente ciente das condições de entrada: sim.',
         labor_total: Math.round(Number(labor || 0) * 100) / 100,
-        items: items.map(item => ({ product_id: item.product_id, quantity: item.quantity, unit_price: item.unit_price, ...(!item.product_id ? { name: item.name, manual_id: item.manual_id } : {}) })),
+        items: items.map(item => ({ product_id: item.product_id, quantity: item.quantity, unit_price: item.unit_price, ...(!item.product_id ? { name: item.name, manual_id: item.manual_id, ...(item.unit_cost !== undefined ? { unit_cost: item.unit_cost } : {}) } : {}) })),
         photo_ids: pendingAttempt?.payload.photo_ids ?? photos.map(p => ({ id: p.id, type: p.type, label: p.label })),
       };
       const attempt = attempts.get(currentScope, 'service-order', payload);
@@ -1157,9 +1161,10 @@ function ServiceOrdersContent({
                 </div>
                 <section aria-label="Peça manual ou de terceiros" style={{ marginTop: 18 }}>
                   <h4>Peça manual / comprada de terceiros</h4>
-                  <p>Inclua a peça e o valor cobrado no orçamento, sem movimentar o estoque da loja.</p>
+                  <p>Informe o custo para a loja e o preço cobrado do cliente. A peça avulsa não movimenta o estoque.</p>
                   <label style={orderLabelStyle}>Descrição da peça<input aria-label="Descrição da peça manual" maxLength={200} value={manualName} onChange={event => setManualName(event.target.value)} style={orderInputStyle} /></label>
                   <label style={orderLabelStyle}>Quantidade<input aria-label="Quantidade da peça manual" type="number" min={1} max={999} step={1} value={manualQuantity} onChange={event => setManualQuantity(event.target.value)} style={orderInputStyle} /></label>
+                  <label style={orderLabelStyle}>Custo unitário para a loja (R$)<input aria-label="Custo da peça manual" inputMode="decimal" placeholder="Ex.: 80,00" value={manualCost} onChange={event => setManualCost(event.target.value)} style={orderInputStyle} /></label>
                   <label style={orderLabelStyle}>Preço unitário cobrado (R$)<input aria-label="Preço da peça manual" inputMode="decimal" placeholder="Ex.: 150,00" value={manualPrice} onChange={event => setManualPrice(event.target.value)} style={orderInputStyle} /></label>
                   <button type="button" className="partner-primary-btn" onClick={addManualPart}>Adicionar peça manual</button>
                 </section>
@@ -1193,6 +1198,9 @@ function ServiceOrdersContent({
                             ? 'Serviço'
                             : `Estoque: ${item.stock}`}
                         </small>
+                        {!item.product_id && <small style={{ display: 'block' }}>
+                          {item.unit_cost === undefined ? 'Custo não informado' : `Custo unitário: ${money(item.unit_cost)}`}
+                        </small>}
                       </span>
 
                       <label className="service-order-item-field"><span>Quantidade</span><input

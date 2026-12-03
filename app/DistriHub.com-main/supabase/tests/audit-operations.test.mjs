@@ -52,6 +52,7 @@ before(async () => {
   await db.exec(await read('../migrations/20261015205000_service_order_manual_customer.sql'));
   await db.exec(await read('../migrations/20261015213923_fix_service_order_manual_billing_and_contacts.sql'));
   await db.exec(await read('../migrations/20261111232441_recover_catalog_order_attempts.sql'));
+  await db.exec(await read('../migrations/20261203011410_service_order_manual_part_cost.sql'));
 });
 after(() => db.close());
 test('reposição: mesma tentativa soma uma vez; tentativa diferente é uma nova entrada; outros dados são rejeitados', async () => {
@@ -65,6 +66,29 @@ test('reposição: mesma tentativa soma uma vez; tentativa diferente é uma nova
   assert.equal(Number((await sql('SELECT stock FROM partner_products WHERE id=$1', [product])).rows[0].stock), initial + 20);
 });
 const osPayload = () => ({ branch_id: branch, customer_id: customer, equipment_type: 'Celular', identification: 'Teste', serial: '', segment: 'assistencia', accessories: '', condition: '', damage: '', notes: 'Vistoria', labor_total: 30, items: [{ product_id: product, quantity: 2, unit_price: 25 }] });
+
+test('manual OS costs distinguish unknown and zero, and invalid costs roll back the OS', async () => {
+  await login(employee);
+  const id = randomUUID();
+  const item = { product_id: null, name: 'Peça avulsa', quantity: 2, unit_price: 150 };
+  const payload = { ...osPayload(), items: [
+    { ...item, name: 'Com custo', unit_cost: 80.25 },
+    { ...item, name: 'Sem custo', unit_cost: 0 },
+    { ...item, name: 'Legada' },
+  ] };
+  const create = (request, data) => sql('SELECT create_service_order_once($1,$2::jsonb)', [request, JSON.stringify(data)]);
+  await create(id, payload);
+  await create(id, payload);
+  const { rows } = await sql('SELECT product_name, unit_cost, manual_cost_recorded, stock_consumed FROM service_order_items WHERE service_order_id=$1 ORDER BY product_name', [id]);
+  assert.deepEqual(rows.map(row => [row.product_name, Number(row.unit_cost), row.manual_cost_recorded, row.stock_consumed]),
+    [['Com custo', 80.25, true, false], ['Legada', 0, false, false], ['Sem custo', 0, true, false]]);
+  assert.equal(Number((await sql('SELECT total FROM service_orders WHERE id=$1', [id])).rows[0].total), 930);
+  for (const unit_cost of [-1, 1.001, 10000000, '80', null]) {
+    const invalid = randomUUID();
+    await assert.rejects(create(invalid, { ...payload, items: [{ ...item, unit_cost }] }), /custo unitário válido/);
+    assert.equal((await sql('SELECT id FROM service_orders WHERE id=$1', [invalid])).rows.length, 0);
+  }
+});
 
 test('manual OS parts persist names and prices, charge exactly once and never consume or return stock',async()=>{
   await login(employee);

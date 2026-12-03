@@ -45,6 +45,9 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
   const [readVersion, setReadVersion] = useState(0);
   const lock = useRef(false);
   const terminal = ['cancelada', 'finalizada', 'entregue'].includes(order.status);
+  const costsComplete = parts.every(part => part.product_id !== null || part.manual_cost_recorded === true);
+  const partsCostCents = parts.reduce((sum, part) => sum + Math.round(Number(part.unit_cost) * 100) * part.quantity, 0);
+  const grossMarginCents = Math.round(Number(order.total) * 100) - partsCostCents;
   const finalizing = status === 'finalizada';
   const mustMarkReady = finalizing && order.status !== 'pronta';
   const needsApproval = ['em_andamento', 'pronta', 'finalizada'].includes(status) && approval !== 'aprovado';
@@ -234,6 +237,14 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
       await uploadServicePhotos(supabase, order.user_id, order.id, queuedPhotos);
       await pendingPhotos(fileKey, null); if (mounted.current) { setQueuedPhotos([]); setMessage('Fotos enviadas e vinculadas.'); setReadVersion(value => value + 1); }
     })}>{busy ? 'Enviando...' : `Enviar / recuperar ${queuedPhotos.length} foto(s)`}</button>}
+    {printReady && order.status !== 'cancelada' && <section aria-label="Margem bruta da OS">
+      <h4>Margem bruta da OS</h4>
+      {costsComplete ? <>
+        <p>Custo das peças: {money.format(partsCostCents / 100)}</p>
+        <p>Margem bruta estimada: {money.format(grossMarginCents / 100)}</p>
+        <small>Total da OS menos o custo das peças, antes de despesas, taxas e tributos.</small>
+      </> : <p>Há peças avulsas sem custo registrado. A margem bruta desta OS está incompleta.</p>}
+    </section>}
     <h4>Cobrança da OS</h4>{invoiceId ? <p>Fatura #{invoiceId.slice(0, 8)} registrada. Os recebimentos são feitos no Financeiro.</p> : <div className="rma-form inline"><label>Vencimento<input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} disabled={busy || loading} /></label><button type="button" className="module-submit-btn" disabled={busy || loading || !invoiceKnown || !['pronta', 'finalizada'].includes(order.status)} onClick={() => void action(async () => { if (!supabase) throw new Error('Conexão indisponível.'); const { data, error } = await supabase.rpc('bill_service_order_once', { p_order_id: order.id, p_due_date: dueDate }); if (error || !data) throw error ?? new Error('Fatura não confirmada.'); if (!mounted.current) return; setInvoiceId(data as string); setMessage('Fatura registrada uma única vez. Abra o Financeiro para receber.'); onChanged(order); })}>Gerar fatura da OS</button></div>}
     <h4>Histórico</h4>{order.status_history?.map((entry, index) => <p key={index}>{new Date(entry.at).toLocaleString('pt-BR')} · {entry.status} · {entry.reason || 'Sem observação'}</p>)}
   </section>;

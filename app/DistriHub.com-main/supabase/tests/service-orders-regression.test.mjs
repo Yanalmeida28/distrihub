@@ -271,9 +271,9 @@ test('blocked browser storage releases the submission lock, preserves the form, 
 test('manual parts accept Brazilian prices, remain independent and reach the saved OS without a stock product',async()=>{
  const h=await harness();
  const change=async(label,value)=>act(async()=>view.root.findByProps({'aria-label':label}).props.onChange({target:{value}}));
- await change('Descrição da peça manual','Tela de terceiros');await change('Quantidade da peça manual','2');await change('Preço da peça manual','R$ 125,50');
+ await change('Descrição da peça manual','Tela de terceiros');await change('Quantidade da peça manual','2');await change('Preço da peça manual','R$ 125,50');await change('Custo da peça manual','R$ 80,25');
  await act(async()=>button('Adicionar peça manual').props.onClick());
- await change('Descrição da peça manual','Conector externo');await change('Preço da peça manual','10,00');
+ await change('Descrição da peça manual','Conector externo');await change('Preço da peça manual','10,00');await change('Custo da peça manual','0');
  await act(async()=>button('Adicionar peça manual').props.onClick());
  assert.equal(view.root.findByProps({'aria-label':'Quantidade de Tela de terceiros'}).props.max,999);
  await change('Preço unitário de Tela de terceiros','130.50');
@@ -281,16 +281,16 @@ test('manual parts accept Brazilian prices, remain independent and reach the sav
  await act(async()=>save().props.onClick());
  const items=h.calls[0].args.p_payload.items;
  assert.equal(items.length,2);assert.equal(items[0].product_id,null);assert.equal(items[0].name,'Tela de terceiros');assert.equal(items[0].quantity,2);assert.equal(items[0].unit_price,130.5);
- assert.notEqual(items[0].manual_id,items[1].manual_id);
+ assert.notEqual(items[0].manual_id,items[1].manual_id);assert.equal(items[0].unit_cost,80.25);assert.equal(items[1].unit_cost,0);
 });
 
 test('manual part removal does not remove other manual rows and unfinished or invalid values block saving',async()=>{
  const h=await harness();
  const change=async(label,value)=>act(async()=>view.root.findByProps({'aria-label':label}).props.onChange({target:{value}}));
- await change('Descrição da peça manual','Primeira');await change('Preço da peça manual','10,00');
+ await change('Descrição da peça manual','Primeira');await change('Preço da peça manual','10,00');await change('Custo da peça manual','0');
  await act(async()=>save().props.onClick());assert.equal(h.calls.length,0);
  await act(async()=>button('Adicionar peça manual').props.onClick());
- await change('Descrição da peça manual','Segunda');await change('Preço da peça manual','-1');
+ await change('Descrição da peça manual','Segunda');await change('Preço da peça manual','-1');await change('Custo da peça manual','4');
  await act(async()=>button('Adicionar peça manual').props.onClick());assert.equal(view.root.findAllByProps({'aria-label':'Quantidade de Segunda'}).length,0);
  await change('Preço da peça manual','20');await act(async()=>button('Adicionar peça manual').props.onClick());
  await act(async()=>view.root.findByProps({'aria-label':'Remover Primeira'}).props.onClick());
@@ -300,7 +300,7 @@ test('manual part removal does not remove other manual rows and unfinished or in
 
 test('manual piece description and request identity survive a lost creation reply and remount',async()=>{
  const values=new Map();const h=await harness({values,rpc:(name)=>name==='create_service_order_once'?{error:{code:'08006',message:'Resposta perdida'}}:undefined});
- for(const [label,value] of [['Descrição da peça manual','Peça comprada'],['Preço da peça manual','1.234,56']])await act(async()=>view.root.findByProps({'aria-label':label}).props.onChange({target:{value}}));
+ for(const [label,value] of [['Descrição da peça manual','Peça comprada'],['Preço da peça manual','1.234,56'],['Custo da peça manual','800,25']])await act(async()=>view.root.findByProps({'aria-label':label}).props.onChange({target:{value}}));
  await act(async()=>button('Adicionar peça manual').props.onClick());await act(async()=>save().props.onClick());
  const original=h.calls[0].args;
  await act(async()=>view.unmount());view=null;
@@ -423,4 +423,19 @@ test('OS list finds the registered number and filters by readable situation', as
   await act(async () => button('Limpar filtros').props.onClick());
   assert.equal(rows().length, 2);
   assert.equal(h.queries.length, 1);
+});
+
+test('OS details show recorded part cost and gross margin without treating legacy costs as zero', async () => {
+  const part = { id: 'manual', product_id: null, product_name: 'Peça avulsa', quantity: 2, unit_cost: 40, unit_price: 75, manual_cost_recorded: true };
+  const order = { ...orderA, status: 'finalizada', total: 150 };
+  await harness({ detail: order, read: args => args.table === 'service_order_items' ? { data: [part], error: null } : undefined });
+  const values = view.root.findByProps({ 'aria-label': 'Margem bruta da OS' }).findAllByType('p');
+  assert.deepEqual(values.map(value => value.children.join('')), ['Custo das peças: 80', 'Margem bruta estimada: 70']);
+  await act(async () => view.unmount());
+  view = null;
+  await harness({ detail: order, read: args => args.table === 'service_order_items' ? {
+    data: [{ ...part, unit_cost: 0, manual_cost_recorded: false }], error: null,
+  } : undefined });
+  assert.match(rendered(), /A margem bruta desta OS está incompleta/);
+  assert.doesNotMatch(rendered(), /Margem bruta estimada:/);
 });

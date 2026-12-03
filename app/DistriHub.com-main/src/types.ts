@@ -664,6 +664,7 @@ export interface ServiceOrderItem {
   product_name: string;
   quantity: number;
   unit_cost: number;
+  manual_cost_recorded?: boolean;
   unit_price: number;
   created_at: string;
 }
