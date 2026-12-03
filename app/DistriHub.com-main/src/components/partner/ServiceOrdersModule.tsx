@@ -3,7 +3,7 @@ import { checklistItems, checklistResults, checklistComplete as isChecklistCompl
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
-  Ban, Copy, FileDown, Pencil, Printer,
+  Ban, CircleDollarSign, Copy, FileDown, Pencil, Printer,
   ClipboardList,
   ImagePlus,
   Package,
@@ -26,7 +26,7 @@ import { supabase } from '../../lib/supabase';
 import { useSessionDraftState } from '../../hooks/useSessionDraft';
 import { OperationAttempts, pendingPhotos, type OperationAttempt } from '../../lib/operationAttempts';
 import { ServiceOrderRejected, createServiceOrder, serviceOrderStatusLabels, servicePartPrice, uploadServicePhotos, type ServiceOrderPayload } from '../../lib/serviceOrders';
-import { ServiceOrderDetails } from './ServiceOrderDetails';
+import { ServiceOrderDetails, type ServiceOrderCostAccess } from './ServiceOrderDetails';
 import { ActionsMenu } from './SaleActionsMenu';
 import './ServiceOrdersModule.css';
 import { printServiceOrder } from '../../lib/serviceOrderPrint';
@@ -34,6 +34,8 @@ import { printServiceOrder } from '../../lib/serviceOrderPrint';
 type Props = {
   userId?: string;
   authUserId?: string;
+  costAccess?: ServiceOrderCostAccess;
+  onCostsChanged?: () => void;
   onChanged?: () => void;
   segment: BusinessSegment;
   branches: PartnerBranch[];
@@ -101,6 +103,8 @@ export function ServiceOrdersModule(props: Props) {
 function ServiceOrdersContent({
   userId,
   authUserId,
+  costAccess,
+  onCostsChanged,
   onChanged,
   segment,
   branches,
@@ -154,12 +158,13 @@ function ServiceOrdersContent({
   const [details, setDetails] = useState<ServiceOrder | null>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
   const detailsId = details?.id;
-  const [editRequest, setEditRequest] = useState<{ orderId: string } | null>(null);
+  const [editRequest, setEditRequest] = useState<{ orderId: string; mode: 'edit' | 'cost' } | null>(null);
   useEffect(() => {
     if (!detailsId) return;
     const container = detailsRef.current;
+    const section = editRequest?.mode === 'cost' ? 'Custos das peças avulsas' : 'Editar ordem de serviço';
     const target = editRequest?.orderId === detailsId
-      ? container?.querySelector('[aria-label="Editar ordem de serviço"]') ?? container
+      ? container?.querySelector('[aria-label="' + section + '"]') ?? container
       : container;
     target?.scrollIntoView?.({ block: 'start' });
   }, [detailsId, editRequest]);
@@ -453,10 +458,10 @@ function ServiceOrdersContent({
     setSaveError(null);
   }
 
-  function openOrder(order: ServiceOrder, mode: 'view' | 'edit' | 'cancel') {
+  function openOrder(order: ServiceOrder, mode: 'view' | 'edit' | 'cancel' | 'cost') {
     if (saveLock.current || photoLock.current) return;
     setCancelRequestedId(mode === 'cancel' ? order.id : null);
-    setEditRequest(mode === 'edit' ? { orderId: order.id } : null);
+    setEditRequest(mode === 'edit' || mode === 'cost' ? { orderId: order.id, mode } : null);
     setDetails(order);
   }
 
@@ -733,7 +738,7 @@ function ServiceOrdersContent({
       {pendingAttempt && <div className="module-card"><p>Existe uma OS aguardando confirmação. Recupere esta tentativa antes de cadastrar outra.</p><button type="button" disabled={saving} onClick={() => restorePayload(pendingAttempt.payload)}>Restaurar dados enviados</button></div>}
       {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="rma-advance-btn" disabled={loadingOrders} onClick={() => setReadVersion(value => value + 1)}>Tentar carregar OS novamente</button></div>}
       {loadingOrders && <p role="status">Carregando Ordens de Serviço...</p>}
-      {details && <div ref={detailsRef}><ServiceOrderDetails startCancellation={cancelRequestedId === details.id} printDetails={printDetails} warrantyTerms={warrantyTerms} order={details} customers={customers} onClose={() => { setDetails(null); setCancelRequestedId(null); setEditRequest(null); }} onChanged={order => { if (!mounted.current) return; readGeneration.current++; setLoadingOrders(false); setLoadError(null); setDetails(order); setOrders(current => current.map(existing => existing.id === order.id ? order : existing)); onChanged?.(); }} /></div>}
+      {details && <div ref={detailsRef}><ServiceOrderDetails costAccess={costAccess} onCostsChanged={onCostsChanged} startCancellation={cancelRequestedId === details.id} printDetails={printDetails} warrantyTerms={warrantyTerms} order={details} customers={customers} onClose={() => { setDetails(null); setCancelRequestedId(null); setEditRequest(null); }} onChanged={order => { if (!mounted.current) return; readGeneration.current++; setLoadingOrders(false); setLoadError(null); setDetails(order); setOrders(current => current.map(existing => existing.id === order.id ? order : existing)); onChanged?.(); }} /></div>}
       {open && (
         <div
           className="partner-card service-order-form"
@@ -1436,6 +1441,9 @@ function ServiceOrdersContent({
                       { label: 'Duplicar', icon: Copy, disabled: open || Boolean(pendingAttempt), run: () => duplicateOrder(order) },
                       ...(editable ? [{
                         label: 'Editar', icon: Pencil, run: () => openOrder(order, 'edit'),
+                      }] : []),
+                      ...(costAccess && order.status !== 'cancelada' ? [{
+                        label: 'Corrigir custos', icon: CircleDollarSign, run: () => openOrder(order, 'cost'),
                       }] : []),
                       { label: 'Imprimir', icon: Printer, run: () => { void exportOrder(order, 'print'); } },
                       { label: 'Baixar PDF', icon: FileDown, run: () => { void exportOrder(order, 'pdf'); } },

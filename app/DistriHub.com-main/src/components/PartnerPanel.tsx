@@ -2243,6 +2243,10 @@ export function PartnerPanel({
                 printDetails={{ settings: storeSettings, companyName: partner.profile?.account_name || partner.profile?.name, companyDocument: partner.profile?.document, branches: partner.branches }}
                 isActive={activeTab === 'os'}
                 authUserId={user?.id}
+                costAccess={pinOperator?.role === 'administrador' && effectiveRole === 'administrador'
+                  ? { kind: 'admin', operatorId: pinOperator.id, credential: pinOperator.pin }
+                  : canManagePriceLists ? { kind: 'owner' } : undefined}
+                onCostsChanged={() => { void partner.refreshCollections(['serviceOrderItems', 'auditLogs']); }}
                 onChanged={() => { void partner.refreshCollections(['products', 'movements', 'invoices', 'serviceOrders', 'serviceOrderItems']); }}
                 userId={
                   identity?.companyUserId

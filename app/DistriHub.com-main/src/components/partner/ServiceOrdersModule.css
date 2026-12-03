@@ -3,7 +3,7 @@
   display: none;
 }
 
-.service-order-details [aria-label="Editar ordem de serviço"] {
+.service-order-details :is([aria-label="Editar ordem de serviço"], .service-order-costs) {
   scroll-margin-top: 72px;
 }
 

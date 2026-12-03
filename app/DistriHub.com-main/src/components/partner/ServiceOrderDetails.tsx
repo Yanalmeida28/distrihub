@@ -4,7 +4,7 @@ import type { ReceiptDetails } from '../../lib/salePrint';
 import { useEffect, useRef, useState } from 'react';
 import type { PartnerCustomer, ServiceOrder, ServiceOrderItem, ServiceOrderPhoto, ServiceOrderStatus, ServiceOrderApprovalStatus } from '../../types';
 import { supabase } from '../../lib/supabase';
-import { changeServicePhoto, compressServicePhoto, uploadServicePhotos } from '../../lib/serviceOrders';
+import { changeServicePhoto, compressServicePhoto, servicePartPrice, uploadServicePhotos } from '../../lib/serviceOrders';
 import { pendingPhotos, type PendingPhoto } from '../../lib/operationAttempts';
 import { money } from '../../utils';
 
@@ -13,11 +13,22 @@ const statuses: { value: ServiceOrderStatus; label: string }[] = [
   { value: 'aguardando_peca', label: 'Aguardando peça' }, { value: 'aguardando_cliente', label: 'Aguardando cliente' },
   { value: 'pronta', label: 'Pronta' }, { value: 'finalizada', label: 'Finalizada / entregue' }, { value: 'cancelada', label: 'Cancelada' },
 ];
-type Props = { startCancellation?: boolean; printDetails?: ReceiptDetails; warrantyTerms?: string; order: ServiceOrder; customers: PartnerCustomer[]; onClose: () => void; onChanged: (order: ServiceOrder) => void };
+export type ServiceOrderCostAccess = { kind: 'owner' } | { kind: 'admin'; operatorId: string; credential: string };
+type Props = {
+  costAccess?: ServiceOrderCostAccess;
+  onCostsChanged?: () => void;
+  startCancellation?: boolean;
+  printDetails?: ReceiptDetails;
+  warrantyTerms?: string;
+  order: ServiceOrder;
+  customers: PartnerCustomer[];
+  onClose: () => void;
+  onChanged: (order: ServiceOrder) => void;
+};
 export function ServiceOrderDetails(props: Props) {
   return <ServiceOrderDetailsContent key={`${props.order.user_id}:${props.order.branch_id}:${props.order.id}`} {...props} />;
 }
-function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, printDetails, warrantyTerms, startCancellation = false }: Props) {
+function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, printDetails, warrantyTerms, costAccess, onCostsChanged, startCancellation = false }: Props) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [status, setStatus] = useState(order.status);
@@ -27,6 +38,10 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
   const [exitChecklist, setExitChecklist] = useState<Checklist>(() => readChecklist(order.approval_notes, order.equipment_type, 'saída'));
   const [customerId, setCustomerId] = useState(order.customer_id ?? '');
   const [parts, setParts] = useState<ServiceOrderItem[]>([]);
+  const [costItemId, setCostItemId] = useState('');
+  const [costValue, setCostValue] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [costFeedback, setCostFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const [photos, setPhotos] = useState<(ServiceOrderPhoto & { url?: string })[]>([]);
   const [removingPhoto, setRemovingPhoto] = useState<string | null>(null);
   const [queuedPhotos, setQueuedPhotos] = useState<PendingPhoto[]>([]);
@@ -45,7 +60,9 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
   const [readVersion, setReadVersion] = useState(0);
   const lock = useRef(false);
   const terminal = ['cancelada', 'finalizada', 'entregue'].includes(order.status);
-  const costsComplete = parts.every(part => part.product_id !== null || part.manual_cost_recorded === true);
+  const missingCosts = parts.filter(part => part.product_id === null && part.manual_cost_recorded !== true);
+  const costsComplete = missingCosts.length === 0;
+  const costItem = missingCosts.find(part => part.id === costItemId) ?? missingCosts[0];
   const partsCostCents = parts.reduce((sum, part) => sum + Math.round(Number(part.unit_cost) * 100) * part.quantity, 0);
   const grossMarginCents = Math.round(Number(order.total) * 100) - partsCostCents;
   const finalizing = status === 'finalizada';
@@ -91,6 +108,40 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
     try { await work(); } catch (cause) { if (mounted.current) setError(cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : 'Não foi possível confirmar a operação. Tente novamente.'); }
     finally { lock.current = false; if (mounted.current) setBusy(false); }
   }
+  async function savePartCost(event: React.FormEvent) {
+    event.preventDefault();
+    if (!costAccess || !costItem || order.status === 'cancelada' || lock.current || loading || !printReady) return;
+    const unitCost = servicePartPrice(costValue);
+    if (!Number.isFinite(unitCost)) {
+      setCostFeedback({ message: 'Informe o custo unitário da peça. Se ela não teve custo, informe 0,00.', error: true });
+      return;
+    }
+
+    setCostFeedback(null);
+    await action(async () => {
+      if (!supabase) throw new Error('Conexão indisponível.');
+      setOwnerPassword('');
+      const { data, error } = await supabase.rpc('record_missing_service_order_part_cost', {
+        p_order_id: order.id,
+        p_item_id: costItem.id,
+        p_unit_cost: unitCost,
+        p_operator_id: costAccess.kind === 'admin' ? costAccess.operatorId : null,
+        p_operator_pin: costAccess.kind === 'admin' ? costAccess.credential : null,
+        p_owner_password: costAccess.kind === 'owner' ? ownerPassword : null,
+      });
+      if (!mounted.current) return;
+      if (error || data?.saved !== true || data.item_id !== costItem.id || data.unit_cost !== unitCost) {
+        setCostFeedback({ message: error?.message || (data?.saved === false && data.message) || 'O servidor não confirmou o custo. Tente novamente.', error: true });
+        return;
+      }
+      setParts(current => current.map(part => part.id === costItem.id ? { ...part, unit_cost: unitCost, manual_cost_recorded: true } : part));
+      setCostItemId('');
+      setCostValue('');
+      setCostFeedback({ message: 'Custo unitário registrado.' });
+      onCostsChanged?.();
+    });
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     await action(async () => {
@@ -199,6 +250,25 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
     </fieldset></form>
     {order.approval_notes?.includes('[Checklist de saída]') && <section aria-label="Vistoria de saída salva"><h4>Vistoria de saída salva</h4><p style={{ whiteSpace: 'pre-wrap' }}>{order.approval_notes}</p></section>}
     <h4>Peças e serviços</h4>{parts.map(p => <p key={p.id}>{p.product_name}{!p.product_id && ' (peça manual / terceiros)'} · {p.quantity} × {money.format(Number(p.unit_price))}</p>)}
+    {costAccess && order.status !== 'cancelada' && <section aria-label="Custos das peças avulsas" className="service-order-costs">
+      <h4>Custos das peças avulsas</h4>
+      {costFeedback && <p role={costFeedback.error ? 'alert' : 'status'}>{costFeedback.message}</p>}
+      {printReady && (costItem ? <form className="rma-form" aria-label="Registrar custo da peça avulsa" onSubmit={savePartCost}>
+        <label>Peça sem custo registrado<select value={costItem.id} disabled={busy || loading} onChange={event => {
+          setCostItemId(event.target.value); setCostFeedback(null); setCostValue('');
+        }}>
+          {missingCosts.map(part => <option key={part.id} value={part.id}>{part.product_name} ({part.quantity} un.)</option>)}
+        </select></label>
+        <label>Custo unitário (R$)<input inputMode="decimal" required value={costValue} disabled={busy || loading}
+          placeholder="Ex.: 80,00" onChange={event => setCostValue(event.target.value)} /></label>
+        {costAccess.kind === 'owner' && <label>Senha da Área do proprietário
+          <input type="password" required value={ownerPassword} disabled={busy || loading}
+            autoComplete="current-password" onChange={event => setOwnerPassword(event.target.value)} />
+        </label>}
+        <p>Informe 0,00 se a peça não teve custo.</p>
+        <button type="submit" className="module-submit-btn" disabled={busy || loading}>Salvar custo</button>
+      </form> : <p>Nenhuma peça avulsa com custo pendente.</p>)}
+    </section>}
     <h4>Fotos de entrada e saída</h4>
     <div className="service-order-photos">{photos.map(photo => <div key={photo.id}>
       <a href={photo.url} target="_blank" rel="noopener noreferrer"><img src={photo.url} alt={photo.label} loading="lazy" /><span>{['entry', 'entrada'].includes(photo.photo_type || '') ? 'Entrada' : ['exit', 'saida'].includes(photo.photo_type || '') ? 'Saída' : 'Foto'} · {photo.label}</span></a>

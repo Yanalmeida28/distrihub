@@ -483,3 +483,35 @@ test('menu edits the selected OS and exports its saved data within the active br
   assert.match(rendered(), /Equipamento A/);
   assert.equal(view.root.findByType('form').findByType('fieldset').props.disabled, false);
 });
+
+test('authorized users can complete a pending piece cost on a finalized OS and refresh the result', async () => {
+  const order = { ...orderA, status: 'finalizada' };
+  const missing = { id: 'manual-piece', product_id: null, product_name: 'Tela avulsa', quantity: 2, unit_price: 50, unit_cost: 0 };
+  const h = await harness({
+    detail: order,
+    read: ({ table }) => table === 'service_order_items' ? { data: [missing], error: null } : undefined,
+    rpc: (name, values) => name === 'record_missing_service_order_part_cost'
+      ? { data: { saved: true, item_id: values.p_item_id, unit_cost: values.p_unit_cost }, error: null } : undefined,
+  });
+  const section = () => view.root.findAllByProps({ 'aria-label': 'Custos das peças avulsas' });
+  assert.equal(section().length, 0);
+  let refreshed = 0;
+  await h.update({ costAccess: { kind: 'owner' }, onCostsChanged: () => { refreshed++; } });
+  const inputs = () => section()[0].findAllByType('input');
+  const form = () => section()[0].findByType('form');
+  const submit = () => form().props.onSubmit({ preventDefault() {} });
+  await act(async () => submit());
+  assert.equal(h.calls.length, 0);
+  await act(async () => inputs()[0].props.onChange({ target: { value: '12,50' } }));
+  await act(async () => inputs()[1].props.onChange({ target: { value: 'senha-proprietario' } }));
+  await act(async () => submit());
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].args.p_unit_cost, 12.5);
+  assert.equal(h.calls[0].args.p_item_id, missing.id);
+  assert.equal(h.calls[0].args.p_owner_password, 'senha-proprietario');
+  assert.equal(refreshed, 1);
+  assert.match(rendered(), /Custo unitário registrado/);
+  assert.match(rendered(), /Nenhuma peça avulsa com custo pendente/);
+  assert.doesNotMatch(rendered(), /senha-proprietario/);
+  assert.ok(view.root.findByProps({ 'aria-label': 'Editar ordem de serviço' }).findByType('fieldset').props.disabled);
+});
