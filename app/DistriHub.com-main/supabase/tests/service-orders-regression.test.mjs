@@ -137,6 +137,7 @@ async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new
   if(name==='../../lib/serviceOrderPrint')return printOrder ? {printServiceOrder:printOrder} : printing;
   if(name==='../../lib/operationAttempts')return {...attempt,pendingPhotos:async()=>[]};
   if(name==='./ServiceOrderDetails')return details;
+  if(name==='./ServiceOrdersModule.css')return {};
   if(name==='./SaleActionsMenu')return {ActionsMenu:()=>null};
   if(name==='../../utils')return {money:{format:String}};
   return require(name);
@@ -400,6 +401,7 @@ test('duplicating an old OS pre-fills an editable draft and requires a new inspe
  const duplicate=()=>actions().find(entry=>entry.label==='Duplicar');
  assert.deepEqual(Array.from(actions(), entry=>entry.label), ['Duplicar', 'Imprimir', 'Baixar PDF']);
  assert.equal(duplicate().disabled,true);
+ assert.equal(view.root.findAllByProps({'aria-label':'Editar OS #042'}).length,0);
  await act(async()=>view.root.findByProps({'aria-label':'Fechar formulário de nova OS'}).props.onClick());
  await act(async()=>duplicate().run());
  const form=view.root.findByProps({'aria-label':'Nova ordem de serviço'});
@@ -474,5 +476,10 @@ test('menu edits the selected OS and exports its saved data within the active br
   }
   await act(async () => action('Editar').run());
   assert.match(rendered(), /Equipamento B/);
-  assert.ok(view.root.findByType('form'));
+  assert.ok(view.root.findByProps({ 'aria-label': 'Editar ordem de serviço' }));
+  const mobileEdit = view.root.findByProps({ 'aria-label': 'Editar OS #order-a' });
+  assert.equal(mobileEdit.props.disabled, false);
+  await act(async () => mobileEdit.props.onClick());
+  assert.match(rendered(), /Equipamento A/);
+  assert.equal(view.root.findByType('form').findByType('fieldset').props.disabled, false);
 });

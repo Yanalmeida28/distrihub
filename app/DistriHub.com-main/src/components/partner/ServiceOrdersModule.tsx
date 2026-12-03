@@ -28,6 +28,7 @@ import { OperationAttempts, pendingPhotos, type OperationAttempt } from '../../l
 import { ServiceOrderRejected, createServiceOrder, serviceOrderStatusLabels, servicePartPrice, uploadServicePhotos, type ServiceOrderPayload } from '../../lib/serviceOrders';
 import { ServiceOrderDetails } from './ServiceOrderDetails';
 import { ActionsMenu } from './SaleActionsMenu';
+import './ServiceOrdersModule.css';
 import { printServiceOrder } from '../../lib/serviceOrderPrint';
 
 type Props = {
@@ -153,9 +154,15 @@ function ServiceOrdersContent({
   const [details, setDetails] = useState<ServiceOrder | null>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
   const detailsId = details?.id;
+  const [editRequest, setEditRequest] = useState<{ orderId: string } | null>(null);
   useEffect(() => {
-    if (detailsId) detailsRef.current?.scrollIntoView?.({ block: 'start' });
-  }, [detailsId]);
+    if (!detailsId) return;
+    const container = detailsRef.current;
+    const target = editRequest?.orderId === detailsId
+      ? container?.querySelector('[aria-label="Editar ordem de serviço"]') ?? container
+      : container;
+    target?.scrollIntoView?.({ block: 'start' });
+  }, [detailsId, editRequest]);
   const [cancelRequestedId, setCancelRequestedId] = useState<string | null>(null);
   const attemptScope = (authUserId ?? userId) + ':' + userId + ':' + selectedBranchId;
   const scopeRef = useRef(attemptScope); scopeRef.current = attemptScope;
@@ -446,6 +453,13 @@ function ServiceOrdersContent({
     setSaveError(null);
   }
 
+  function openOrder(order: ServiceOrder, mode: 'view' | 'edit' | 'cancel') {
+    if (saveLock.current || photoLock.current) return;
+    setCancelRequestedId(mode === 'cancel' ? order.id : null);
+    setEditRequest(mode === 'edit' ? { orderId: order.id } : null);
+    setDetails(order);
+  }
+
   async function exportOrder(order: ServiceOrder, format: 'print' | 'pdf') {
     const client = supabase;
     if (!client || exportLock.current || saveLock.current || photoLock.current || order.user_id !== userId || order.branch_id !== selectedBranchId) return;
@@ -719,7 +733,7 @@ function ServiceOrdersContent({
       {pendingAttempt && <div className="module-card"><p>Existe uma OS aguardando confirmação. Recupere esta tentativa antes de cadastrar outra.</p><button type="button" disabled={saving} onClick={() => restorePayload(pendingAttempt.payload)}>Restaurar dados enviados</button></div>}
       {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="rma-advance-btn" disabled={loadingOrders} onClick={() => setReadVersion(value => value + 1)}>Tentar carregar OS novamente</button></div>}
       {loadingOrders && <p role="status">Carregando Ordens de Serviço...</p>}
-      {details && <div ref={detailsRef}><ServiceOrderDetails startCancellation={cancelRequestedId === details.id} printDetails={printDetails} warrantyTerms={warrantyTerms} order={details} customers={customers} onClose={() => { setDetails(null); setCancelRequestedId(null); }} onChanged={order => { if (!mounted.current) return; readGeneration.current++; setLoadingOrders(false); setLoadError(null); setDetails(order); setOrders(current => current.map(existing => existing.id === order.id ? order : existing)); onChanged?.(); }} /></div>}
+      {details && <div ref={detailsRef}><ServiceOrderDetails startCancellation={cancelRequestedId === details.id} printDetails={printDetails} warrantyTerms={warrantyTerms} order={details} customers={customers} onClose={() => { setDetails(null); setCancelRequestedId(null); setEditRequest(null); }} onChanged={order => { if (!mounted.current) return; readGeneration.current++; setLoadingOrders(false); setLoadError(null); setDetails(order); setOrders(current => current.map(existing => existing.id === order.id ? order : existing)); onChanged?.(); }} /></div>}
       {open && (
         <div
           className="partner-card service-order-form"
@@ -1404,6 +1418,7 @@ function ServiceOrdersContent({
           <ul className="service-order-results">
             {filteredOrders.map(order => {
               const reference = order.os_number || order.id.slice(0, 8);
+              const editable = !terminalStatuses.includes(order.status);
               const equipment = [order.equipment_type, order.equipment_identification || order.serial_number].filter(Boolean).join(' · ');
               return (
                 <li key={order.id} className="service-order-list-row">
@@ -1415,16 +1430,17 @@ function ServiceOrdersContent({
                   <span className="service-order-status" data-status={order.status}>{serviceOrderStatusLabels[order.status] ?? order.status}</span>
                   <strong className="service-order-total">{money(Number(order.total))}</strong>
                   <div className="service-order-actions">
-                    <button type="button" className="module-action-btn" disabled={saving || preparingPhotos} onClick={() => { if (!saveLock.current && !photoLock.current) { setCancelRequestedId(null); setDetails(order); } }}>Abrir OS</button>
-                    <ActionsMenu label={`Ações da OS #${reference}`} disabled={saving || preparingPhotos || Boolean(exportingOrder)} actions={[
+                    <button type="button" className="module-action-btn" disabled={saving || preparingPhotos} onClick={() => openOrder(order, 'view')}>Abrir OS</button>
+                    {editable && <button type="button" className="module-action-btn service-order-mobile-edit" aria-label={'Editar OS #' + reference} disabled={saving || preparingPhotos} onClick={() => openOrder(order, 'edit')}><Pencil size={16} aria-hidden="true" />Editar</button>}
+                    <ActionsMenu triggerText="Ações" label={`Ações da OS #${reference}`} disabled={saving || preparingPhotos || Boolean(exportingOrder)} actions={[
                       { label: 'Duplicar', icon: Copy, disabled: open || Boolean(pendingAttempt), run: () => duplicateOrder(order) },
-                      ...(!terminalStatuses.includes(order.status) ? [{
-                        label: 'Editar', icon: Pencil, run: () => { setCancelRequestedId(null); setDetails(order); },
+                      ...(editable ? [{
+                        label: 'Editar', icon: Pencil, run: () => openOrder(order, 'edit'),
                       }] : []),
                       { label: 'Imprimir', icon: Printer, run: () => { void exportOrder(order, 'print'); } },
                       { label: 'Baixar PDF', icon: FileDown, run: () => { void exportOrder(order, 'pdf'); } },
-                      ...(!terminalStatuses.includes(order.status) ? [{
-                        label: 'Cancelar OS', icon: Ban, danger: true, run: () => { setCancelRequestedId(order.id); setDetails(order); },
+                      ...(editable ? [{
+                        label: 'Cancelar OS', icon: Ban, danger: true, run: () => openOrder(order, 'cancel'),
                       }] : []),
                     ]} />
                   </div>

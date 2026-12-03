@@ -29,7 +29,7 @@ export function SaleActionsMenu(props: Props) {
   return <ActionsMenu actions={actions} label="Ações da venda" />;
 }
 
-export function ActionsMenu({ actions, label, disabled = false }: { actions: { label: string; icon: LucideIcon; run: () => void; danger?: boolean; disabled?: boolean }[]; label: string; disabled?: boolean }) {
+export function ActionsMenu({ actions, label, triggerText, disabled = false }: { actions: { label: string; icon: LucideIcon; run: () => void; danger?: boolean; disabled?: boolean }[]; label: string; triggerText?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
@@ -45,7 +45,7 @@ export function ActionsMenu({ actions, label, disabled = false }: { actions: { l
       left: Math.max(8, Math.min(rect.right - menu.current.offsetWidth, window.innerWidth - menu.current.offsetWidth - 8)),
       top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8)),
     });
-    menu.current.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    menu.current.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
@@ -67,7 +67,8 @@ export function ActionsMenu({ actions, label, disabled = false }: { actions: { l
 
   return <>
     <button ref={trigger} type="button" disabled={disabled} className="sale-actions-trigger" title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
-      <MoreVertical size={19} />
+      <MoreVertical size={19} aria-hidden="true" />
+      {triggerText && <span className="sale-actions-trigger-text">{triggerText}</span>}
     </button>
     {open && createPortal(
       <div ref={menu} id={id} role="menu" aria-label={label} className="sale-actions-menu" style={position} onKeyDown={(event) => {

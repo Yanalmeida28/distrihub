@@ -172,7 +172,7 @@ function ServiceOrderDetailsContent({ order, customers, onClose, onChanged, prin
       </div>
     </section>
     <p style={{ whiteSpace: 'pre-wrap' }}>{order.entry_notes}</p>
-    <form className="rma-form" onSubmit={save}><fieldset disabled={busy || terminal || loading || !invoiceKnown}>
+    <form className="rma-form" aria-label="Editar ordem de serviço" onSubmit={save}><fieldset disabled={busy || terminal || loading || !invoiceKnown}>
       <label>Cliente<select value={customerId} disabled={Boolean(invoiceId)} onChange={e => { if (!lock.current && !invoiceId) setCustomerId(e.target.value); }}><option value="">Não informado</option>{customers.filter(c => !c.branch_id || c.branch_id === order.branch_id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       {invoiceId && <p>OS faturada: o cliente está vinculado à cobrança e não pode ser alterado aqui.</p>}
       <label>Responsável técnico<input maxLength={200} value={technician} onChange={e => setTechnician(e.target.value)} /></label>

@@ -1,0 +1,32 @@
+.service-order-actions .service-order-mobile-edit,
+.service-order-actions .sale-actions-trigger-text {
+  display: none;
+}
+
+.service-order-details [aria-label="Editar ordem de serviço"] {
+  scroll-margin-top: 72px;
+}
+
+@media (width < 940px) {
+  .service-order-actions > button.module-action-btn,
+  .service-order-actions > button.sale-actions-trigger {
+    min-height: 44px;
+  }
+
+  .service-order-actions .service-order-mobile-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .service-order-actions > button.sale-actions-trigger {
+    width: auto;
+    min-width: 44px;
+    padding: 0 10px;
+    gap: 4px;
+  }
+
+  .service-order-actions .sale-actions-trigger-text {
+    display: inline;
+  }
+}
