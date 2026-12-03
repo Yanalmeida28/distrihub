@@ -101,3 +101,27 @@ test('decimal amounts are reconciled in cents and unsafe results are never displ
   assert.equal(decimal.result.result, 0);
   const huge = model({ payables: [expense({ amount: Number.MAX_VALUE })] }); assert.equal(huge.result.result, null);
 });
+
+test('completed OS changes the branch result without counting invoice receipts as revenue again', () => {
+  const order = { id: 'os', user_id: 'company', branch_id: 'A', status: 'finalizada', total: 150, parts_total: 120,
+    status_history: [{ status: 'finalizada', at: '2026-10-11T16:00:00Z' }] };
+  const part = { id: 'os-part', service_order_id: 'os', user_id: 'company', branch_id: 'A', product_id: null,
+    quantity: 2, unit_price: 60, unit_cost: 40, manual_cost_recorded: true };
+  const inputs = { serviceOrders: [order, { ...order, id: 'other', branch_id: 'B' }, { ...order, id: 'cancelled', status: 'cancelada' }],
+    serviceOrderItems: [part], payables: [expense({ amount: 100 })] };
+  assert.equal(model({ payables: inputs.payables }).result.result, -40);
+  const invoiced = { ...inputs, invoices: [invoice({ sale_id: null, amount: 150, paid_amount: 150, status: 'paga' })],
+    receipts: [{ id: 'receipt-os', user_id: 'company', branch_id: 'A', invoice_id: 'i', amount: 150, occurred_at: '2026-10-12T16:00:00Z' }] };
+  const result = model(invoiced);
+  assert.equal(result.services.orders, 1);
+  assert.equal(result.currentRevenue, 250);
+  assert.equal(result.quality.cost, 120);
+  assert.equal(result.result.result, 30);
+  assert.equal(result.result.result, model(inputs).result.result);
+  assert.equal(result.received - model(inputs).received, 150);
+
+  const legacy = model({ ...inputs, serviceOrderItems: [{ ...part, manual_cost_recorded: false, unit_cost: 0 }] });
+  assert.equal(legacy.currentRevenue, 250);
+  assert.equal(legacy.result.status, 'incomplete');
+  assert.equal(legacy.services.missingCost, 1);
+});

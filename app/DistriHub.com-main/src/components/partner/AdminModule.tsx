@@ -25,7 +25,8 @@ import { getAdminPeriodRange, adminChartBuckets, adminSaleDate, type AdminPeriod
 import { financialAccounts, type PayableAccount } from '../../lib/accounts';
 import { legacyCostSalesCount } from '../../lib/reportMetrics';
 import type { FinancialRecovery } from '../../lib/invoicePayments';
-import type { PartnerInvoice, RmaRequest } from '../../types';
+import { completedServiceOrders, serviceOrderPeriod } from '../../lib/serviceOrderMetrics';
+import type { PartnerInvoice, RmaRequest, ServiceOrder, ServiceOrderItem } from '../../types';
 import type {
   PartnerSale, PartnerProduct, PartnerSalesperson, SalespersonRole,
   PartnerBranch, PartnerCustomer, PartnerSupplier, PartnerCategory,
@@ -82,6 +83,8 @@ type Props = {
   renderCadastros?: (target: AdminCadastrosTarget) => ReactNode;
   invoices?: PartnerInvoice[];
   rmas?: RmaRequest[];
+  serviceOrders?: ServiceOrder[];
+  serviceOrderItems?: ServiceOrderItem[];
   onReceiveInvoice?: (id: string, amount: number, requestId?: string) => Promise<void>;
   userId?: string;
   sales: PartnerSale[];
@@ -201,7 +204,7 @@ export function AdminModule({
   intelligenceAllowed = false, intelligenceDataReady = false, intelligenceDataError, lastSyncedAt,
   renderSettings,
   renderCadastros,
-  invoices = [], rmas, onReceiveInvoice, allowedModules = [], contextKey, isActive = true, recoveries, recoveryError,
+  invoices = [], rmas, serviceOrders, serviceOrderItems, onReceiveInvoice, allowedModules = [], contextKey, isActive = true, recoveries, recoveryError,
   userId, sales = [], products = [], movements = [], salespeople = [], branches = [], customers = [], suppliers = [], categories = [],
   selectedBranchId = '', onSelectBranch, onNavigate, ownerView = false,
 }: Props) {
@@ -212,6 +215,8 @@ export function AdminModule({
         renderCadastros={renderCadastros}
         invoices={invoices}
         rmas={rmas}
+        serviceOrders={serviceOrders}
+        serviceOrderItems={serviceOrderItems}
         onReceiveInvoice={onReceiveInvoice}
         userId={userId}
         sales={sales}
@@ -238,7 +243,7 @@ function AdminModuleInner({
   intelligenceAllowed = false, intelligenceDataReady = false, intelligenceDataError, lastSyncedAt,
   renderSettings,
   renderCadastros,
-  invoices = [], rmas, onReceiveInvoice, allowedModules = [], contextKey, isActive = true, recoveries, recoveryError,
+  invoices = [], rmas, serviceOrders, serviceOrderItems, onReceiveInvoice, allowedModules = [], contextKey, isActive = true, recoveries, recoveryError,
   userId, sales, products, movements = [], salespeople, branches = [], customers = [], suppliers = [], categories = [],
   selectedBranchId = '', onSelectBranch, ownerView = false,
 }: Props) {
@@ -350,7 +355,7 @@ function AdminModuleInner({
         <div className="admin-content-area">
           {!canViewCurrent ? <p role="alert">Acesso a esta seção indisponível para este usuário ou assinatura. Selecione outra seção.</p> : <>
           {activeAdminTab === 'dashboard' && (
-            <ExecutiveDashboard timeZone={timeZone}
+            <ExecutiveDashboard timeZone={timeZone} companyId={userId} serviceOrders={serviceOrders} serviceOrderItems={serviceOrderItems}
               canExport={canImportExport}
               isActive={isActive}
               sales={sales}
@@ -391,7 +396,7 @@ function AdminModuleInner({
               <BusinessIntelligenceModule timeZone={timeZone} key={`${contextKey}:${branchFilter}`} companyId={userId} branchId={branchFilter}
                 branches={branches} isActive={isActive} dataReady={intelligenceDataReady} dataError={intelligenceDataError}
                 lastSyncedAt={lastSyncedAt} sales={sales} products={products} customers={customers} movements={movements}
-                invoices={invoices} rmas={rmas} payables={payables.accounts} payablesLoading={payables.loading} payablesError={payables.error} onRefreshPayables={payables.reload}
+                invoices={invoices} rmas={rmas} serviceOrders={serviceOrders} serviceOrderItems={serviceOrderItems} payables={payables.accounts} payablesLoading={payables.loading} payablesError={payables.error} onRefreshPayables={payables.reload}
                 onBranchChange={handleBranchChange} onNavigate={(section, target) => {
                   if (!allowed(section)) return;
                   setExpandedSection(section); setActiveAdminTab(section);
@@ -482,7 +487,8 @@ function getPeriodRange(period: TimePeriod, customStart?: string, customEnd?: st
   return getAdminPeriodRange(period, customStart, customEnd, new Date(), timeZone);
 }
 
-function growthPct(current: number, previous: number): number | null {
+function growthPct(current: number | null, previous: number | null): number | null {
+  if (current === null || previous === null) return null;
   if (previous === 0) return current > 0 ? null : 0;
   return ((current - previous) / previous) * 100;
 }
@@ -500,12 +506,18 @@ function GrowthBadge({ pct }: { pct: number | null }) {
 
 /* ============ Executive Dashboard ============ */
 
+const executiveAmount = (value: number | null) => value === null ? 'Dados incompletos' : money.format(value);
+const executiveMargin = (value: number | null) => value === null ? 'Dados incompletos' : value.toFixed(1) + '%';
+
 function ExecutiveDashboard({
-  timeZone,
+  timeZone, companyId, serviceOrders, serviceOrderItems,
   canExport = false,
   isActive = true, sales, products, movements = [], salespeople = [], customers, branches, branchFilter, onBranchChange, onOpenStagnantStock,
 }: {
   timeZone?: string;
+  companyId?: string;
+  serviceOrders?: ServiceOrder[];
+  serviceOrderItems?: ServiceOrderItem[];
   canExport?: boolean;
   isActive?: boolean;
   sales: PartnerSale[];
@@ -553,7 +565,13 @@ function ExecutiveDashboard({
     return map;
   }, [products]);
 
-  const computeMetrics = useCallback((salesList: PartnerSale[]) => {
+  const { completed: completedOrders, undated } = useMemo(
+    () => completedServiceOrders(serviceOrders ?? [], serviceOrderItems ?? [], companyId ?? '', branchFilter),
+    [serviceOrders, serviceOrderItems, companyId, branchFilter],
+  );
+  const currentServices = useMemo(() => serviceOrderPeriod(completedOrders, range.start, range.end, true), [completedOrders, range]);
+  const previousServices = useMemo(() => serviceOrderPeriod(completedOrders, range.prevStart, range.prevEnd), [completedOrders, range]);
+  const computeMetrics = useCallback((salesList: PartnerSale[], services: ReturnType<typeof serviceOrderPeriod>) => {
     const grossRevenue = salesList.reduce((s, x) => s + (x.total ?? 0), 0);
     let totalCost = 0;
     for (const sale of salesList) {
@@ -561,14 +579,16 @@ function ExecutiveDashboard({
         totalCost += (sale.cost_snapshot?.[item.product_id] ?? productCostMap[item.product_id] ?? 0) * item.quantity;
       }
     }
-    const netRevenue = grossRevenue - totalCost;
-    const profitMargin = grossRevenue > 0 ? (netRevenue / grossRevenue) * 100 : 0;
+    const combinedRevenue = services.missingRevenue || undated ? null : grossRevenue + services.revenue;
+    const combinedCost = services.cost === null || undated ? null : totalCost + services.cost;
+    const netRevenue = combinedRevenue === null || combinedCost === null ? null : combinedRevenue - combinedCost;
+    const profitMargin = netRevenue === null ? null : combinedRevenue ? (netRevenue / combinedRevenue) * 100 : 0;
     const averageTicket = salesList.length > 0 ? grossRevenue / salesList.length : 0;
-    return { grossRevenue, totalCost, netRevenue, profitMargin, averageTicket, count: salesList.length };
-  }, [productCostMap]);
+    return { grossRevenue: combinedRevenue, totalCost: combinedCost, netRevenue, profitMargin, averageTicket, count: salesList.length };
+  }, [productCostMap, undated]);
 
-  const current = useMemo(() => computeMetrics(currentSales), [currentSales, computeMetrics]);
-  const previous = useMemo(() => computeMetrics(previousSales), [previousSales, computeMetrics]);
+  const current = useMemo(() => computeMetrics(currentSales, currentServices), [currentSales, currentServices, computeMetrics]);
+  const previous = useMemo(() => computeMetrics(previousSales, previousServices), [previousSales, previousServices, computeMetrics]);
 
   const revenueGrowth = growthPct(current.grossRevenue, previous.grossRevenue);
   const costGrowth = growthPct(current.totalCost, previous.totalCost);
@@ -586,17 +606,11 @@ function ExecutiveDashboard({
         const d = new Date(adminSaleDate(s));
         return d >= dayStart && d < dayEnd;
       });
-      const gross = daySales.reduce((s, x) => s + (x.total ?? 0), 0);
-      let cost = 0;
-      for (const sale of daySales) {
-        for (const item of safeItems(sale)) {
-          cost += (sale.cost_snapshot?.[item.product_id] ?? productCostMap[item.product_id] ?? 0) * item.quantity;
-        }
-      }
-      days.push({ date: dayStart, gross, net: gross - cost });
+      const day = computeMetrics(daySales, serviceOrderPeriod(completedOrders, dayStart, dayEnd));
+      days.push({ date: dayStart, gross: day.grossRevenue ?? 0, net: day.netRevenue ?? 0 });
     }
     return days;
-  }, [currentSales, range, productCostMap, timeZone]);
+  }, [currentSales, range, completedOrders, computeMetrics, timeZone]);
 
   // Profit by category
   const profitByCategory = useMemo(() => {
@@ -736,17 +750,18 @@ function ExecutiveDashboard({
       <p>${legacyCostSalesCount(currentSales, products)} venda(s) sem custo histórico completo. Nesses casos, CMV e margem são estimativas pelo cadastro atual.</p>
       <p>Período: ${range.start.toLocaleDateString('pt-BR', { timeZone: timeZone ?? 'America/Sao_Paulo' })} a ${new Date(range.end.getTime() - 1).toLocaleDateString('pt-BR', { timeZone: timeZone ?? 'America/Sao_Paulo' })}</p>
       <div>
-        <div class="kpi"><small>Receita Bruta</small><strong>${money.format(current.grossRevenue)}</strong></div>
-        <div class="kpi"><small>Custo dos Produtos</small><strong>${money.format(current.totalCost)}</strong></div>
-        <div class="kpi"><small>Lucro bruto estimado</small><strong>${money.format(current.netRevenue)}</strong></div>
-        <div class="kpi"><small>Margem</small><strong>${current.profitMargin.toFixed(1)}%</strong></div>
+        <div class="kpi"><small>Receita Bruta</small><strong>${executiveAmount(current.grossRevenue)}</strong></div>
+        <div class="kpi"><small>Custo de vendas e OS</small><strong>${executiveAmount(current.totalCost)}</strong></div>
+        <div class="kpi"><small>Lucro bruto estimado</small><strong>${executiveAmount(current.netRevenue)}</strong></div>
+        <div class="kpi"><small>Margem</small><strong>${executiveMargin(current.profitMargin)}</strong></div>
         <div class="kpi"><small>Ticket Médio</small><strong>${money.format(current.averageTicket)}</strong></div>
         <div class="kpi"><small>Vendas</small><strong>${current.count}</strong></div>
       </div>
+      <p>Inclui ${currentServices.orders} OS concluída(s) no período. Rankings de vendas por SKU e categoria abaixo consideram somente o PDV.</p>
       <h2>Top SKUs</h2><table><tr><th>Produto</th><th>SKU</th><th>Qtd</th><th>Receita</th></tr>
       ${topSkus.map((s) => `<tr><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.sku ?? '—')}</td><td>${escapeHtml(s.quantity)}</td><td>${money.format(s.revenue)}</td></tr>`).join('')}
       </table>
-      <h2>Lucro por Categoria</h2><table><tr><th>Categoria</th><th>Receita</th><th>Lucro</th></tr>
+      <h2>Lucro das vendas por categoria</h2><table><tr><th>Categoria</th><th>Receita</th><th>Lucro</th></tr>
       ${profitByCategory.map((c) => `<tr><td>${escapeHtml(c.name)}</td><td>${money.format(c.revenue)}</td><td>${money.format(c.profit)}</td></tr>`).join('')}
       </table>
       <p style="margin-top:40px;color:#888">Gerado em ${new Date().toLocaleString('pt-BR')}</p>
@@ -833,23 +848,23 @@ function ExecutiveDashboard({
       <div className="report-cards admin-kpi-grid">
         <div className="report-card admin-kpi-card">
           <small><DollarSign size={13} /> Receita Bruta</small>
-          <strong>{money.format(current.grossRevenue)}</strong>
+          <strong>{executiveAmount(current.grossRevenue)}</strong>
           <div className="kpi-footer">
             <GrowthBadge pct={revenueGrowth} />
-            <small>{current.count} vendas</small>
+            <small>{current.count} vendas · {currentServices.orders} OS</small>
           </div>
         </div>
         <div className="report-card admin-kpi-card">
-          <small><Wallet size={13} /> Custo dos Produtos</small>
-          <strong className="text-red">{money.format(current.totalCost)}</strong>
+          <small><Wallet size={13} /> Custo de vendas e OS</small>
+          <strong className="text-red">{executiveAmount(current.totalCost)}</strong>
           <div className="kpi-footer">
             <GrowthBadge pct={costGrowth} />
-            <small>CMV no período</small>
+            <small>produtos e peças no período</small>
           </div>
         </div>
         <div className="report-card admin-kpi-card">
           <small><TrendingUp size={13} /> Lucro bruto estimado</small>
-          <strong className="text-green">{money.format(current.netRevenue)}</strong>
+          <strong className={current.netRevenue === null ? undefined : current.netRevenue < 0 ? 'text-red' : 'text-green'}>{executiveAmount(current.netRevenue)}</strong>
           <div className="kpi-footer">
             <GrowthBadge pct={profitGrowth} />
             <small>após custo</small>
@@ -857,12 +872,12 @@ function ExecutiveDashboard({
         </div>
         <div className="report-card admin-kpi-card">
           <small><Percent size={13} /> Margem de Lucro</small>
-          <strong className={current.profitMargin >= 30 ? 'text-green' : current.profitMargin >= 15 ? '' : 'text-red'}>
-            {current.profitMargin.toFixed(1)}%
+          <strong className={current.profitMargin === null ? '' : current.profitMargin < 0 ? 'text-red' : 'text-green'}>
+            {executiveMargin(current.profitMargin)}
           </strong>
           <div className="kpi-footer">
             <GrowthBadge pct={marginGrowth} />
-            <small>margem operacional</small>
+            <small>margem bruta</small>
           </div>
         </div>
         <div className="report-card admin-kpi-card">
@@ -870,21 +885,35 @@ function ExecutiveDashboard({
           <strong>{money.format(current.averageTicket)}</strong>
           <div className="kpi-footer">
             <GrowthBadge pct={ticketGrowth} />
-            <small>por venda</small>
+            <small>por venda do PDV</small>
           </div>
         </div>
       </div>
 
       {/* Daily Revenue Line Chart */}
       <h4 className="report-section-title"><LineChartIcon size={16} /> Faturamento × Lucro bruto estimado</h4>
-      {range.end.getTime() - range.start.getTime() > 90 * 86400000 && <p>Período agrupado em até 90 intervalos. Cada ponto soma todas as vendas do intervalo, cobrindo o período inteiro.</p>}
-      <DailyRevenueChart timeZone={timeZone} data={dailyData} grossTotal={current.grossRevenue} profitTotal={current.netRevenue} />
-      <p className="admin-empty-hint">Lucro bruto estimado = faturamento menos o custo dos produtos vendidos. Não desconta impostos e despesas operacionais.</p>
+      {range.end.getTime() - range.start.getTime() > 90 * 86400000 && <p>Período agrupado em até 90 intervalos. Cada ponto soma vendas e OS do intervalo, cobrindo o período inteiro.</p>}
+      {current.grossRevenue !== null && current.netRevenue !== null && <DailyRevenueChart timeZone={timeZone} data={dailyData} grossTotal={current.grossRevenue} profitTotal={current.netRevenue} />}
+      {(currentServices.missingCost > 0 || currentServices.missingRevenue > 0 || undated > 0) && <p role="status">
+        Há OS com dados incompletos: {currentServices.missingCost} sem custo completo no período, {currentServices.missingRevenue} com valor inválido e {undated} sem data de conclusão confirmada.
+      </p>}
+      {serviceOrders && <p>Receita das OS concluídas: <strong>{executiveAmount(currentServices.missingRevenue || undated ? null : currentServices.revenue)}</strong></p>}
+      {serviceOrders && <div className="admin-dashboard-row">
+        {[{ title: '10 modelos com mais manutenções', rows: currentServices.models, unit: 'OS' },
+          { title: '10 peças mais usadas nas manutenções', rows: currentServices.parts, unit: 'un.' }].map(({ title, rows, unit }) => (
+          <section className="admin-dashboard-card" key={title}>
+            <h4 className="report-section-title">{title}</h4>
+            {rows.length ? <ol>{rows.map(row => <li key={row.name}>{row.name} · {row.count} {unit}</li>)}</ol>
+              : <p>Nenhum registro identificado nas OS concluídas do período.</p>}
+          </section>
+        ))}
+      </div>}
+      <p className="admin-empty-hint">Lucro bruto estimado = faturamento menos os custos dos produtos vendidos e das peças das OS. Não desconta impostos e despesas operacionais.</p>
 
       {/* Profit by Category + Payment Donut */}
       <div className="admin-dashboard-row">
         <div className="admin-dashboard-card">
-          <h4 className="report-section-title"><BarChart3 size={16} /> Lucro por Categoria</h4>
+          <h4 className="report-section-title"><BarChart3 size={16} /> Lucro das vendas por categoria</h4>
           {profitByCategory.length === 0 ? (
             <p className="admin-empty-hint">Sem dados para o período selecionado.</p>
           ) : (
@@ -1036,26 +1065,26 @@ function ExecutiveDashboard({
           <tbody>
             <tr>
               <td className="admin-compact-title">Receita Bruta</td>
-              <td data-label="Período atual"><strong>{money.format(current.grossRevenue)}</strong></td>
-              <td data-label="Período anterior">{money.format(previous.grossRevenue)}</td>
+              <td data-label="Período atual"><strong>{executiveAmount(current.grossRevenue)}</strong></td>
+              <td data-label="Período anterior">{executiveAmount(previous.grossRevenue)}</td>
               <td data-label="Variação">{revenueGrowth !== null ? <span className={revenueGrowth >= 0 ? 'text-green' : 'text-red'}>{revenueGrowth >= 0 ? '+' : ''}{revenueGrowth.toFixed(1)}%</span> : '—'}</td>
             </tr>
             <tr>
-              <td className="admin-compact-title">Custo de Mercadorias (CMV)</td>
-              <td data-label="Período atual">{money.format(current.totalCost)}</td>
-              <td data-label="Período anterior">{money.format(previous.totalCost)}</td>
+              <td className="admin-compact-title">Custo de vendas e OS</td>
+              <td data-label="Período atual">{executiveAmount(current.totalCost)}</td>
+              <td data-label="Período anterior">{executiveAmount(previous.totalCost)}</td>
               <td data-label="Variação">{costGrowth !== null ? <span className={costGrowth <= 0 ? 'text-green' : 'text-red'}>{costGrowth >= 0 ? '+' : ''}{costGrowth.toFixed(1)}%</span> : '—'}</td>
             </tr>
             <tr>
               <td className="admin-compact-title">Lucro Bruto</td>
-              <td data-label="Período atual"><strong className="text-green">{money.format(current.netRevenue)}</strong></td>
-              <td data-label="Período anterior">{money.format(previous.netRevenue)}</td>
+              <td data-label="Período atual"><strong className={current.netRevenue === null ? undefined : current.netRevenue < 0 ? 'text-red' : 'text-green'}>{executiveAmount(current.netRevenue)}</strong></td>
+              <td data-label="Período anterior">{executiveAmount(previous.netRevenue)}</td>
               <td data-label="Variação">{profitGrowth !== null ? <span className={profitGrowth >= 0 ? 'text-green' : 'text-red'}>{profitGrowth >= 0 ? '+' : ''}{profitGrowth.toFixed(1)}%</span> : '—'}</td>
             </tr>
             <tr>
               <td className="admin-compact-title">Margem de Lucro (%)</td>
-              <td data-label="Período atual"><strong>{current.profitMargin.toFixed(1)}%</strong></td>
-              <td data-label="Período anterior">{previous.profitMargin.toFixed(1)}%</td>
+              <td data-label="Período atual"><strong>{executiveMargin(current.profitMargin)}</strong></td>
+              <td data-label="Período anterior">{executiveMargin(previous.profitMargin)}</td>
               <td data-label="Variação">{marginGrowth !== null ? <span className={marginGrowth >= 0 ? 'text-green' : 'text-red'}>{marginGrowth >= 0 ? '+' : ''}{marginGrowth.toFixed(1)}pp</span> : '—'}</td>
             </tr>
             <tr>

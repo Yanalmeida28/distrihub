@@ -2243,7 +2243,7 @@ export function PartnerPanel({
                 printDetails={{ settings: storeSettings, companyName: partner.profile?.account_name || partner.profile?.name, companyDocument: partner.profile?.document, branches: partner.branches }}
                 isActive={activeTab === 'os'}
                 authUserId={user?.id}
-                onChanged={() => { void partner.refreshCollections(['products', 'movements', 'invoices']); }}
+                onChanged={() => { void partner.refreshCollections(['products', 'movements', 'invoices', 'serviceOrders', 'serviceOrderItems']); }}
                 userId={
                   identity?.companyUserId
                 }
@@ -2364,6 +2364,8 @@ export function PartnerPanel({
                 renderSettings={() => <SettingsModule saas={saas} canManageAccount={!isEmployeeRestricted && !pinOperator} canManageOwnerPassword={!isEmployeeRestricted && !pinOperator} user={user} profile={partner.profile} onProfileUpdate={partner.updateProfile} />}
                 renderCadastros={renderCadastros}
                 invoices={filteredInvoices}
+                serviceOrders={blockedTabs.includes('os') ? undefined : partner.serviceOrders}
+                serviceOrderItems={blockedTabs.includes('os') ? undefined : partner.serviceOrderItems}
                 rmas={partner.rmas}
                 onReceiveInvoice={identity?.salespersonId ? undefined : partner.payInvoice}
                 movements={

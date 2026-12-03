@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertTriangle, ArrowUpRight, Calculator, CalendarDays, Lightbulb, ShieldCheck, Sparkles } from 'lucide-react';
-import type { PartnerBranch, PartnerCustomer, PartnerInvoice, PartnerProduct, PartnerSale, RmaRequest, StockMovement } from '../../types';
+import type { ServiceOrder, ServiceOrderItem, PartnerBranch, PartnerCustomer, PartnerInvoice, PartnerProduct, PartnerSale, RmaRequest, StockMovement } from '../../types';
 import { money } from '../../utils';
 import { useFinancialMovements } from '../../hooks/useFinancialMovements';
 import type { PayableAccount } from '../../lib/accounts';
@@ -17,6 +17,7 @@ type Props = {
   sales: PartnerSale[]; products: PartnerProduct[]; customers: PartnerCustomer[]; movements: StockMovement[];
   invoices: PartnerInvoice[]; payables: PayableAccount[]; payablesLoading: boolean; payablesError: string;
   rmas?: RmaRequest[];
+  serviceOrders?: ServiceOrder[]; serviceOrderItems?: ServiceOrderItem[];
   onRefreshPayables?: () => Promise<boolean>;
   onBranchChange: (id: string) => void; onNavigate: (section: 'relatorios' | 'financeiro', target?: 'pagar' | 'receber' | 'sem-giro' | 'inativos' | 'sem-compras') => void;
   timeZone?: string;
@@ -32,7 +33,7 @@ const expenseLabels: Record<string, string> = { fornecedor: 'Fornecedores / comp
 
 export function BusinessIntelligenceModule(props: Props) {
   const { companyId, branchId, branches, isActive, dataReady, dataError, sales, products, customers, movements,
-    invoices, rmas, payables, payablesLoading, payablesError, onRefreshPayables, onBranchChange, onNavigate, lastSyncedAt, now: suppliedNow, timeZone } = props;
+    invoices, rmas, serviceOrders, serviceOrderItems, payables, payablesLoading, payablesError, onRefreshPayables, onBranchChange, onNavigate, lastSyncedAt, now: suppliedNow, timeZone } = props;
   const [clock, setClock] = useState(() => new Date());
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [period, setPeriod] = useState<NonNullable<BusinessInput['period']>>('month');
@@ -74,10 +75,10 @@ export function BusinessIntelligenceModule(props: Props) {
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [companyId, branchId, isActive, validBranch, dataReady, dataError, reloadLedger]);
-  const model = useMemo(() => buildBusinessIntelligence({ company: companyId, branch: branchId, timeZone, now, days, period, selectedMonth, customStart, customEnd, rmas,
+  const model = useMemo(() => buildBusinessIntelligence({ company: companyId, branch: branchId, timeZone, now, days, period, selectedMonth, customStart, customEnd, rmas, serviceOrders, serviceOrderItems,
     sales, products, customers, movements, invoices: scopedInvoices, payables: scopedPayables,
     receipts: ledger.receipts, payments: ledger.payments, refunds: ledger.refunds,
-  }), [companyId, branchId, timeZone, now, days, period, selectedMonth, customStart, customEnd, rmas, sales, products, customers, movements, scopedInvoices, scopedPayables, ledger.receipts, ledger.payments, ledger.refunds]);
+  }), [companyId, branchId, timeZone, now, days, period, selectedMonth, customStart, customEnd, rmas, serviceOrders, serviceOrderItems, sales, products, customers, movements, scopedInvoices, scopedPayables, ledger.receipts, ledger.payments, ledger.refunds]);
   const simulation = simulateBusinessGoal(fixed, contribution, desired, target, model.currentRevenue);
   const error = !validBranch ? 'A filial selecionada não pertence ao contexto disponível. Selecione uma filial válida.' : dataError || payablesError || ledger.error;
   const loading = !dataReady || payablesLoading || ledger.loading;
@@ -117,10 +118,13 @@ export function BusinessIntelligenceModule(props: Props) {
             <span className="bi-result-value">{amount(model.result.result)}</span>
             <p>Após devoluções, custo vendido e despesas cadastradas por vencimento. Estimativa gerencial; não comprova que todos os gastos foram informados.</p>
           </div>
+          {(model.services.missingCost > 0 || model.services.missingRevenue > 0 || model.undatedServices > 0) && <p role="note">
+            Há OS com dados incompletos: {model.services.missingCost} sem custo completo no período, {model.services.missingRevenue} com valor inválido e {model.undatedServices} sem data de conclusão confirmada.
+          </p>}
           {model.result.expenseCount === 0 && <p className="bi-expense-warning" role="note"><AlertTriangle size={18} aria-hidden="true" /><span><strong>Sem despesas operacionais registradas no período.</strong> Isso não comprova despesa zero. Confira os lançamentos antes de interpretar o resultado.</span></p>}
         </section>
         <BusinessIntelligenceAttention model={model} branchName={branchName} onNavigate={onNavigate} />
-        <section className="bi-section" aria-labelledby="bi-comparison"><h4 id="bi-comparison">Comparação de faturamento</h4>
+        <section className="bi-section" aria-labelledby="bi-comparison"><h4 id="bi-comparison">Comparação de faturamento do PDV</h4>
           <p>{dayLabel(model.comparison.first)} a {dayLabel(model.comparison.last)} versus {dayLabel(model.comparison.previousFirst)} a {dayLabel(model.comparison.previousLast)}{model.comparison.cutoff ? ' · mesmo horário de corte: ' + model.comparison.cutoff : ' · dias encerrados'}</p>
           {model.growth === null ? <p>Histórico insuficiente. A comparação exige cobertura desde o início da referência e pelo menos cinco vendas anteriores com valores utilizáveis.</p> : <><p>{amount(model.comparisonRevenue)} versus {amount(model.previousRevenue)} · {model.growth.toFixed(1)}%</p>
             <p>Maiores contribuições observadas à redução em reais. Os registros não comprovam a causa da variação.</p>
@@ -140,9 +144,11 @@ export function BusinessIntelligenceModule(props: Props) {
             <Kpi label="Movimento de caixa do período" value={amount(model.cashResult)} note="Entradas menos pagamentos e reembolsos registrados; inclui compras e frete, não é lucro nem saldo bancário" />
           </div>
             <dl>
-              <div><dt>Vendas concluídas, sem frete de repasse</dt><dd>{amount(model.currentRevenue)}</dd></div>
+              <div><dt>Vendas concluídas, sem frete de repasse</dt><dd>{amount(model.salesRevenue)}</dd></div>
+              <div><dt>Serviços concluídos ({model.services.orders} OS)</dt><dd>{amount(model.services.missingRevenue ? null : model.services.revenue)}</dd></div>
               <div><dt>(−) Créditos e reembolsos de devoluções</dt><dd>{amount(model.result.returns)}</dd></div>
-              <div><dt>(−) Custo dos produtos e serviços vendidos</dt><dd>{amount(model.quality.cost)}</dd></div>
+              <div><dt>(−) Custo das vendas do PDV</dt><dd>{amount(model.salesQuality.cost)}</dd></div>
+              <div><dt>(−) Custo das peças das OS</dt><dd>{amount(model.services.cost)}</dd></div>
               <div><dt>(+) Custo recuperado em mercadorias reintegradas</dt><dd>{amount(model.result.restoredCost)}</dd></div>
               <div><dt>(−) Despesas cadastradas por vencimento</dt><dd>{amount(model.result.expenses)}</dd></div>
               <div className="bi-calculation-total"><dt>Resultado estimado após despesas</dt><dd>{amount(model.result.result)}</dd></div>
@@ -169,8 +175,8 @@ export function BusinessIntelligenceModule(props: Props) {
 
         <section aria-labelledby="bi-health" className="bi-section"><div className="bi-section-heading"><Activity size={19} /><div><h4 id="bi-health">Saúde do negócio</h4><p>Faturamento, lucro bruto e recebimentos; a apuração após despesas está no quadro acima.</p></div></div>
           <div className="report-cards bi-kpi-grid">
-            <Kpi label="Faturamento registrado" value={amount(model.currentRevenue)} note={`${model.salesCount} vendas concluídas · sem frete para repasse`} />
-            <Kpi label="Lucro bruto estimado" value={amount(model.profit)} note="Faturamento menos CMV; antes de despesas, taxas e tributos" />
+            <Kpi label="Faturamento registrado" value={amount(model.currentRevenue)} note={`${model.salesCount} vendas · ${model.services.orders} OS · sem frete para repasse`} />
+            <Kpi label="Lucro bruto estimado" value={amount(model.profit)} note="Vendas e OS menos os custos dos itens, antes de despesas, taxas e tributos" />
             <Kpi label="Margem bruta estimada" value={model.margin === null ? 'Dados insuficientes' : `${model.margin.toFixed(1)}%`} note="Não é margem líquida nem margem de contribuição" />
             <Kpi label="Pagamentos de contas registrados" value={amount(model.paid)} note={model.paid === null ? 'Despesas não cadastradas não significam despesa zero' : 'Saídas por data de pagamento; não somadas ao CMV'} />
           </div>

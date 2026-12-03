@@ -556,7 +556,7 @@ read('sales', (signal) => fetchAllPages((from, to) => client
           .from('service_order_items')
           .select('*')
           .eq('user_id', companyUserId)
-          .range(from, to), signal)),
+          .order('id').range(from, to), signal)),
 
         read('serviceOrderPhotos', (signal) => fetchAllPages((from, to) => client
           .from('service_order_photos')

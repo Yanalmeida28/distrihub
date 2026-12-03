@@ -212,6 +212,7 @@ test('executive PDF escapes names, SKU and category; executive CSV protects form
   const output = [], blobs = [];
   const dashboardDates = await load('lib/adminDashboard.ts');
   const { ExecutiveDashboard } = await load('components/partner/AdminModule.tsx', {
+    '../../lib/serviceOrderMetrics': await load('lib/serviceOrderMetrics.ts'),
     '../../lib/adminDashboard': dashboardDates, '../../hooks/useFinancialMovements': {}, '../../lib/financialFlow': {},
     '../../lib/pdv': { saleRevenuePayments: sale => [{ method: 'pix', amount: sale.total }], salePaymentDescription: () => 'PIX' },
     '../../lib/exportSafety': safety, '../../lib/reportMetrics': metrics, '../../utils': { money }, './ReportsModule': {},

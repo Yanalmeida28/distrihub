@@ -1,4 +1,5 @@
-import type { PartnerCustomer, PartnerInvoice, PartnerProduct, PartnerSale, RmaRequest, StockMovement } from '../types';
+import { completedServiceOrders, serviceOrderPeriod } from './serviceOrderMetrics';
+import type { ServiceOrder, ServiceOrderItem, PartnerCustomer, PartnerInvoice, PartnerProduct, PartnerSale, RmaRequest, StockMovement } from '../types';
 import { registeredBusinessResult } from './registeredBusinessResult';
 import { accountBalance, accountPaid, invoiceCashReceived, type PayableAccount } from './accounts';
 import { adminBusinessDay, adminDayStart, businessTimeZone, adminSaleDate, getAdminPeriodRange, shiftAdminDay } from './adminDashboard';
@@ -46,6 +47,7 @@ export type BusinessInput = {
   sales: PartnerSale[]; products: PartnerProduct[]; customers: PartnerCustomer[]; movements: StockMovement[];
   invoices: PartnerInvoice[]; payables: PayableAccount[];
   receipts: InvoiceReceipt[]; payments: PayablePayment[]; refunds: FinancialRefund[];
+  serviceOrders?: ServiceOrder[]; serviceOrderItems?: ServiceOrderItem[];
   rmas?: RmaRequest[]; period?: 'closed' | 'month' | 'today' | 'previousMonth' | 'selectedMonth' | 'custom';
   selectedMonth?: string; customStart?: string; customEnd?: string;
 };
@@ -131,8 +133,13 @@ export function buildBusinessIntelligence(input: BusinessInput) {
   const comparisonSales = sales.filter(sale => inRange(adminSaleDate(sale), range.start, comparisonEnd));
   const previousSales = sales.filter(sale => inRange(adminSaleDate(sale), range.prevStart, range.prevEnd));
   const revenue = (rows: PartnerSale[]) => rows.every(sale => validAmount(sale.total)) ? rows.reduce((sum, sale) => sum + cents(sale.total), 0) / 100 : null;
-  const currentRevenue = revenue(currentSales), previousRevenue = revenue(previousSales);
-  const quality = businessCostQuality(currentSales, products), previousQuality = businessCostQuality(previousSales, products);
+  const salesRevenue = revenue(currentSales), previousRevenue = revenue(previousSales);
+  const { completed, undated } = completedServiceOrders(input.serviceOrders ?? [], input.serviceOrderItems ?? [], company, branch);
+  const services = serviceOrderPeriod(completed, range.start, range.end);
+  const currentRevenue = salesRevenue === null || services.missingRevenue || undated ? null : (cents(salesRevenue) + cents(services.revenue)) / 100;
+  const salesQuality = businessCostQuality(currentSales, products), previousQuality = businessCostQuality(previousSales, products);
+  const quality = { ...salesQuality, cost: salesQuality.cost === null || services.cost === null || undated
+    ? null : (cents(salesQuality.cost) + cents(services.cost)) / 100 };
   const profit = currentRevenue === null || quality.cost === null ? null : (cents(currentRevenue) - cents(quality.cost)) / 100;
   const margin = currentRevenue && profit !== null ? profit / currentRevenue * 100 : null;
   const previousMargin = previousRevenue && previousQuality.cost !== null ? (previousRevenue - previousQuality.cost) / previousRevenue * 100 : null;
@@ -220,7 +227,7 @@ export function buildBusinessIntelligence(input: BusinessInput) {
   if (inactive.length) alerts.push({ id: 'customers', title: 'Clientes sem compra há 90 dias', detail: `${inactive.length} cliente(s) sem compras concluídas ${branch ? 'nesta filial' : 'na empresa'}.`, action: 'Consulte o CRM para planejar retornos. Nenhum contato será enviado automaticamente.', target: 'relatorios', severity: 'attention' });
   return { overdue, productReductions, productAnalysisPartial, branchReductions: branch ? [] : reductions(branchValues), comparisonRevenue,
     comparison: { first, last: input.period === 'month' && comparisonEnd === now ? today : localDate(new Date(comparisonEnd.getTime() - 1).toISOString(), input.timeZone), previousFirst: localDate(range.prevStart.toISOString(), input.timeZone), previousLast: localDate(new Date(range.prevEnd.getTime() - (input.period === 'month' && comparisonEnd === now ? 0 : 1)).toISOString(), input.timeZone), cutoff: input.period === 'month' && comparisonEnd === now ? now.toLocaleTimeString('pt-BR', { timeZone: input.timeZone ?? 'America/Sao_Paulo' }) : null },
-    today, first, last, periodError, periodDays, result, cashResult, invalidCashAmounts, missingCashHistory, currentRevenue, previousRevenue, profit, margin, quality, previousQuality, comparisonReady, growth,
+    today, first, last, periodError, periodDays, result, cashResult, invalidCashAmounts, missingCashHistory, currentRevenue, salesRevenue, salesQuality, services, undatedServices: undated, previousRevenue, profit, margin, quality, previousQuality, comparisonReady, growth,
     salesCount: currentSales.length, previousCount: previousSales.length, forecast, received, paid, refunded,
     expenseCategories: [...categoryTotals].map(([category, value]) => ({ category, amount: value / 100 })),
     paidWithdrawals: cashResult === null ? null : (categoryTotals.get('retirada') ?? 0) / 100,

@@ -162,3 +162,25 @@ test('Admin uses its single report selector for all sections and keeps shortcuts
   await act(async()=>r.update(React.createElement(AdminModule,{...props,allowedModules:[]})));assert.equal(r.root.findAllByType(ReportProbe).length,0);assert.equal(r.root.findAllByProps({role:'alert'}).length,1);
  }finally{if(r)await act(async()=>r.unmount());}
 });
+
+test('executive dashboard includes completed OS in the chart and ranks models and parts for the selected branch', async () => {
+  const { ExecutiveDashboard } = harness().load('components/partner/AdminModule.tsx');
+  const order = { id: 'os', user_id: 'owner', branch_id: 'A', status: 'finalizada', total: 150, parts_total: 120,
+    equipment_identification: 'Galaxy A15', status_history: [{ status: 'finalizada', at: '2026-10-15T16:00:00Z' }] };
+  const part = { id: 'part', user_id: 'owner', branch_id: 'A', service_order_id: 'os', product_id: null,
+    product_name: 'Tela Galaxy A15', quantity: 2, unit_price: 60, unit_cost: 40, manual_cost_recorded: true };
+  let renderer;
+  await act(async () => { renderer = Renderer.create(React.createElement(ExecutiveDashboard, {
+    ...base, companyId: 'owner', branchFilter: 'A', sales: [sale],
+    serviceOrders: [order, { ...order, id: 'other', branch_id: 'B' }, { ...order, id: 'open', status: 'aberta' }],
+    serviceOrderItems: [part],
+  })); });
+  try {
+    const chart = renderer.root.findAll(node => typeof node.type === 'function' && node.type.name === 'DailyRevenueChart')[0];
+    assert.equal(chart.props.grossTotal, 250);
+    assert.equal(chart.props.profitTotal, 170);
+    assert.equal(chart.props.data.reduce((total, day) => total + day.net, 0), 170);
+    const rankings = renderer.root.findAllByType('ol').map(list => list.findAllByType('li').map(row => row.children.join('')));
+    assert.deepEqual(rankings, [['Galaxy A15 · 1 OS'], ['Tela Galaxy A15 · 2 un.']]);
+  } finally { await act(async () => renderer.unmount()); }
+});
