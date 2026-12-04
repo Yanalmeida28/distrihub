@@ -1231,3 +1231,28 @@ test('confirmed and remote refunds notify the financial ledger with company and 
  await act(async()=>h.emit('rma_requests_v2','UPDATE',{...rma,refund_amount:30,refund_request_id:'remote-refund'}));assert.equal(h.events.length,2);
  await act(async()=>h.emit('rma_requests_v2','UPDATE',{...rma,user_id:'foreign',refund_amount:40}));assert.equal(h.events.length,2);
 });
+
+test('customer duplicate document shows a plain warning and unlocks the form after a retry', async () => {
+ const confirmed = randomUUID();
+ let response = 'lost';
+ const h = await harness({ branchId:'branch', resourceScope:'cadastros:clientes', rpc: async () => {
+  if (response === 'lost') return { data:null, error:{ message:'Lost response' } };
+  if (response === 'duplicate') return { data:null, error:{
+   code:'23505', message:'duplicate key value violates unique constraint "uq_partner_customers_user_document_normalized"',
+   details:'private data',
+  } };
+  return { data:confirmed, error:null };
+ } });
+ const customer = { name:'Cliente', branch_id:'branch', document:'123.456.789-00' };
+ await act(async () => assert.rejects(h.current.addCustomer(customer), /Lost response/));
+ response = 'duplicate';
+ await act(async () => assert.rejects(h.current.addCustomer(customer), {
+  message:'CPF já cadastrado.', customerUncertain:false,
+ }));
+ await act(async () => assert.rejects(h.current.addCustomer({ ...customer, document:'12.345.678/0001-90' }), {
+  message:'CNPJ já cadastrado.', customerUncertain:false,
+ }));
+ response = 'success';
+ await act(async () => h.current.addCustomer({ ...customer, document:'111.222.333-44' }));
+ assert.equal(h.current.customers[0].id, confirmed);
+});

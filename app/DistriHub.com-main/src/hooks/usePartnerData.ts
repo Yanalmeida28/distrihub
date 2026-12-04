@@ -83,6 +83,16 @@ type CustomerPayload = Omit<
   'id' | 'user_id' | 'created_at' | 'updated_at'
 >;
 
+function duplicateCustomerDocumentMessage(error: PostgrestError, document?: string | null): string | null {
+  if (error.code !== '23505' || !error.message.includes('uq_partner_customers_user_document_normalized')) {
+    return null;
+  }
+  const digits = document?.replace(/[^0-9]/g, '').length;
+  if (digits === 11) return 'CPF já cadastrado.';
+  if (digits === 14) return 'CNPJ já cadastrado.';
+  return 'Documento já cadastrado.';
+}
+
 type ProductPayload = Omit<
   PartnerProduct,
   'id' | 'user_id' | 'created_at' | 'updated_at'
@@ -896,6 +906,11 @@ read('sales', (signal) => fetchAllPages((from, to) => client
         p_request_id: attempt.id, p_customer: customer, p_operator_id: operatorId ?? null, p_operator_pin: operatorPin ?? null,
       });
       if (error) {
+        const duplicateMessage = duplicateCustomerDocumentMessage(error, customer.document);
+        if (duplicateMessage) {
+          attempts.confirm(scope, 'customer-create', attempt.id);
+          throw Object.assign(new Error(duplicateMessage), { customerUncertain: false });
+        }
         const uncertain = Boolean(prior) || !isDefinitiveSaleRejection(error.code ?? '');
         if (!uncertain) attempts.confirm(scope, 'customer-create', attempt.id);
         throw Object.assign(new Error(error.message), { code: error.code, customerUncertain: uncertain });
@@ -935,7 +950,10 @@ read('sales', (signal) => fetchAllPages((from, to) => client
         p_customer_id: id, p_fields: fields, p_operator_id: operatorId ?? null, p_operator_pin: operatorPin ?? null,
         p_branch_id: existing.branch_id ?? syncBranchId ?? currentIdentity.branchId ?? null,
       });
-      if (error) throw error;
+      if (error) {
+        const duplicateMessage = duplicateCustomerDocumentMessage(error, fields.document ?? existing.document);
+        throw duplicateMessage ? new Error(duplicateMessage) : error;
+      }
       if (!saved || saved.id !== id) throw new Error('O banco não confirmou o salvamento do cliente.');
       const updatedCustomer = saved as PartnerCustomer;
       if (file) customerPhotoPaths.current.delete(file);
