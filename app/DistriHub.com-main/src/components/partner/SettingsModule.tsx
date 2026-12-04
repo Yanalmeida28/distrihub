@@ -1,11 +1,12 @@
 import { PrinterSettings } from './PrinterSettings';
 import { CompanyRegistration } from '../CompanyRegistration';
+import { SharedCheckoutSettings } from './SharedCheckoutSettings';
 import { OwnerPasswordSettings } from './OwnerPasswordSettings';
 import { useState, type ReactNode } from 'react';
 import {
   Settings, User, Mail, Phone, Lock, CreditCard,
   Check, X, Crown, Zap, Building2, Receipt, ArrowUpCircle, ArrowDownCircle,
-  Shield, Eye, EyeOff,
+  Shield, Eye, EyeOff, Wallet,
 } from 'lucide-react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import type { PartnerProfile } from '../../types';
@@ -125,11 +126,17 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       <nav className="mobile-management-only settings-mobile-links" aria-label="Ir para seção de configurações">
         <a className="rma-advance-btn" href="#settings-printing">Impressão</a>
         {branchManagement && <a className="rma-advance-btn" href="#settings-branches">Filiais</a>}
+        {canManageOwnerPassword && <a className="rma-advance-btn" href="#settings-cash">Caixa</a>}
         <a className="rma-advance-btn" href="#settings-account">Perfil</a>
         <a className="rma-advance-btn" href="#settings-security">Segurança</a>
         <a className="rma-advance-btn" href="#settings-billing">Assinatura</a>
       </nav>
       <div id="settings-printing" className="settings-mobile-target"><PrinterSettings /></div>
+
+      {canManageOwnerPassword && user && <div className="settings-mobile-target" id="settings-cash">
+        <div className="section-divider"><span className="section-divider-label"><Wallet size={14} /> Caixa</span></div>
+        <SharedCheckoutSettings key={user.id} isActive={isActive} />
+      </div>}
 
       {/* Profile Section */}
       {branchManagement && <>

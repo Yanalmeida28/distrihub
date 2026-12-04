@@ -48,6 +48,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const [pending, setPending] = useState<CashRequest | null>(null);
   const [actorKey, setActorKey] = useState('');
   const [canManage, setCanManage] = useState(false);
+  const [sharedCheckout, setSharedCheckout] = useState(false);
   const [canViewOverview, setCanViewOverview] = useState(false);
   const [cashSales, setCashSales] = useState<PartnerSale[]>([]);
   const inFlight = useRef(false);
@@ -76,6 +77,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
       setMovements(data.movements ?? []);
       setActorKey(data.actor_key);
       setCanManage(data.can_manage === true);
+      setSharedCheckout(data.operator_only === false);
       setCanViewOverview(data.can_view_overview === true);
       setCashSales(data.sales ?? []);
     }
@@ -84,7 +86,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   useEffect(() => {
     hasSnapshot.current = false;
     setLoading(true); setError(null); setNotice(null); setSessions([]); setMovements([]);
-    setActorKey(''); setCanManage(false); setCanViewOverview(false); setCashSales([]);
+    setActorKey(''); setCanManage(false); setSharedCheckout(false); setCanViewOverview(false); setCashSales([]);
     setSelectedId(''); setExpandedSale(null); setSupervisorPin(''); setCounted(''); setNotes('');
     setOpening('0'); setAmount(''); setKind('sangria'); setReason(''); setSupervisorId('');
     setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
@@ -272,7 +274,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         <option value="">Meu caixa</option>
         {otherOpenSessions.map(session => <option key={session.id} value={session.id}>{session.operator_name} · Caixa aberto</option>)}
       </select></label>
-      <p>Selecione um caixa aberto para registrar movimentações ou fechar. As vendas do PDV entram no caixa do operador conectado.</p>
+      <p>Selecione um caixa aberto para registrar movimentações ou fechar. {sharedCheckout ? 'O PDV usa o caixa próprio do operador quando aberto e o caixa disponível da filial nos demais casos.' : 'As vendas do PDV entram no caixa do operador conectado.'}</p>
       {current && onGoToPdv && !supervised && <button className="module-submit-btn" disabled={busy || loading || Boolean(pending)} onClick={onGoToPdv}>Ir ao PDV · Caixa de {current.operator_name}</button>}
       {managedSessionId && !current && !loading && <p role="alert">O caixa selecionado foi fechado ou não está mais disponível. Selecione outro caixa.</p>}
     </section>}
@@ -280,7 +282,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
       {pendingMayNeedAuthorization && authorization()}<button className="module-submit-btn" disabled={busy || loading} onClick={() => void mutate(pending.action, true)}>Confirmar operação pendente</button>
     </section>}
     {loading && !hasSnapshot.current ? <p>Carregando caixa...</p> : <>
-      {!current && !error && otherOpenSessions.length > 0 && <p role="status">Abra seu próprio caixa antes de finalizar uma venda.</p>}
+      {!current && !error && otherOpenSessions.length > 0 && <p role="status">{sharedCheckout ? 'Há um caixa aberto nesta filial que pode receber suas vendas.' : 'Abra seu próprio caixa antes de finalizar uma venda.'}</p>}
       {!current && !managedSessionId && actorKey && <section className="cash-card"><h4>Abrir caixa</h4><p>Informe o dinheiro disponível para troco. Seu PIN de operador já identifica a abertura. Pré-vendas não entram no saldo até serem finalizadas.</p>
         <form onSubmit={e => { e.preventDefault(); void mutate('abrir'); }} className="cash-fields">
           <label>Troco inicial (R$)<input inputMode="decimal" value={opening} onChange={e => setOpening(e.target.value)} disabled={busy || loading} required /></label>

@@ -98,10 +98,12 @@ export const helpGuides: HelpGuide[] = [
  {id:'caixa-proprio',title:'Abrir e acompanhar caixas por operador',summary:'Cada colaborador abre o próprio caixa. O proprietário acompanha cada caixa e o total da filial.',feature:'caixa',module:'caixa',steps:[
   'Cadastre cada colaborador com seu próprio PIN e acesso ao PDV e ao Caixa. Use Cadastros → Colaboradores no Básico ou Administrativo → Configurações → Usuários e permissões no Profissional e Enterprise.',
   'Entre com seu PIN, abra Caixa → Abrir caixa e informe o troco inicial. O caixa fica vinculado automaticamente ao operador. A abertura dispensa autorização adicional do proprietário.',
-  'No PDV, confira o nome do operador e do caixa. Cada venda entra no caixa do operador conectado. Se ele estiver fechado, abra um novo caixa antes de vender.',
+  'No modo padrão, a venda entra no caixa do operador conectado. Se ele estiver fechado, abra um novo caixa antes de vender.',
+  'Para compartilhar o caixa, o proprietário pode ir a Configurações → Caixa, clicar em Ativar caixa compartilhado e confirmar com a senha da Área do proprietário. A opção vale para a conta e cada filial usa seus próprios caixas.',
+  'No modo compartilhado, o PDV prioriza o caixa próprio aberto. Sem caixa próprio, usa o caixa aberto mais recente da filial e registra quem finalizou a venda. As vendas anteriores ficam nos caixas de origem.',
   'No fim do turno, conte o dinheiro da sua gaveta e confirme o fechamento. O fechamento com diferença pede justificativa e autorização.',
   'Na Área do proprietário, abra Caixa → Visão geral dos caixas. Selecione um operador para ver seus caixas e acessar Ver relatório. Selecione Todos os operadores para ver o total de vendas do dia da filial.',
-  'Use Caixa para operar quando precisar movimentar ou fechar um caixa já aberto. Essa seleção serve para a operação de caixa. O PDV continua usando o caixa do operador conectado.',
+  'Use Caixa para operar quando precisar movimentar ou fechar um caixa já aberto. Essa seleção serve para a operação de caixa. O PDV usa o destino indicado pelo modo de caixa vigente.',
  ],note:'Os operadores podem usar caixas separados na mesma filial. As vendas continuam fazendo parte do faturamento da filial.'},
  {id:'pedidos',title:'Retomar pedidos e pré-vendas',summary:'Localize pré-vendas do PDV e consulte pedidos do catálogo público.',feature:'pedidos',module:'pedidos',steps:[
   'Em Pedidos em Aberto, confira a filial, busque pelo cliente ou use Filtros.',

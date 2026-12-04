@@ -1111,7 +1111,7 @@ test('credit and debit cards stay distinct in closed cash, cancellation and refu
     { dinheiro: 0, pix: 0, cartao: 0, cartao_credito: -10, cartao_debito: -10, faturado: 0 });
 });
 
-test('automatic own cash replaces legacy opt-in and preserves totals across separate drawers', async () => {
+test('cash mode defaults to own drawer and only the owner can opt in to branch sharing', async () => {
   await db.exec("CREATE SCHEMA partner_owner_private");
   await db.exec("CREATE FUNCTION partner_owner_private.verify(text) RETURNS boolean LANGUAGE sql AS $$ SELECT $1 = 'owner-password' AND EXISTS (SELECT 1 FROM public.partner_profiles WHERE id = auth.uid()) $$");
   await db.exec(await read('../migrations/20261204154000_operator_only_checkout.sql'));
@@ -1205,4 +1205,40 @@ test('automatic own cash replaces legacy opt-in and preserves totals across sepa
   const overview = (await sql('SELECT read_partner_cash_register($1) report', [branch])).rows[0].report;
   assert.equal(overview.can_view_overview, true);
   assert.deepEqual(overview.sessions.filter(session => !session.closed_at).map(session => session.id).sort(), [newOwnerCash, reopenedCash].sort());
+
+  await db.exec(await read('../migrations/20261204230000_optional_shared_checkout.sql'));
+  await sql('UPDATE partner_products SET stock=10 WHERE id=$1', [product]);
+  const configureShared = async (enabled, password) =>
+    (await sql('SELECT set_partner_shared_checkout($1,$2) AS enabled', [enabled, password])).rows[0].enabled;
+  const readShared = async () => (await sql('SELECT read_partner_shared_checkout() AS enabled')).rows[0].enabled;
+  assert.equal(await readShared(), false);
+  assert.equal(await configureShared(true, 'incorrect'), null);
+  await login(employeeAuth);
+  await assert.rejects(readShared(), /Somente o proprietário/);
+  await assert.rejects(configureShared(true, 'owner-password'), /Somente o proprietário/);
+  await mutate('fechar', 100, { session: reopenedCash });
+  await assert.rejects(sale(), /Abra o caixa/);
+
+  await login(owner);
+  assert.equal(await configureShared(true, 'owner-password'), true);
+  assert.equal(await readShared(), true);
+  await login(other);
+  assert.equal(await readShared(), false);
+  await login(employeeAuth);
+  const sharedCheckout = (await sql('SELECT read_partner_checkout_cash($1) result', [branch])).rows[0].result;
+  assert.deepEqual(sharedCheckout.sessions.map(session => session.id), [newOwnerCash]);
+  const fallbackSale = await sale();
+  assert.deepEqual((await sql('SELECT session_id, performed_by FROM partner_cash_movements WHERE sale_id=$1',
+    [fallbackSale.id])).rows, [{ session_id: newOwnerCash, performed_by: employee }]);
+
+  const employeeOwnCash = await mutate('abrir', 0);
+  const ownSaleInSharedMode = await sale();
+  assert.equal((await sql('SELECT session_id FROM partner_cash_movements WHERE sale_id=$1', [ownSaleInSharedMode.id])).rows[0].session_id, employeeOwnCash);
+  await mutate('fechar', 100, { session: employeeOwnCash });
+  await login(owner);
+  assert.equal(await configureShared(false, 'owner-password'), false);
+  await login(employeeAuth);
+  await assert.rejects(sale(), /Abra o caixa/);
+  assert.deepEqual((await sql('SELECT session_id FROM partner_cash_movements WHERE sale_id=$1',
+    [fallbackSale.id])).rows, [{ session_id: newOwnerCash }]);
 });
