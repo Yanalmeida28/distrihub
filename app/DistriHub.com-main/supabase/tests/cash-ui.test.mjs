@@ -318,3 +318,33 @@ test('printed cash report lists the saved products once for each sale and keeps 
   printWindow.open = () => null;
  }
 });
+
+test('only the owner configuration submits a setting for the selected active collaborator', async () => {
+ const salespeople = [
+  { id: 'employee', name: 'Funcionário', active: true },
+  { id: 'manager', name: 'Gerente', active: true },
+  { id: 'inactive', name: 'Desativado', active: false },
+ ];
+ const snapshot = { actor_key: 'owner', sessions: [], movements: [], can_manage: true, operator_only_ids: [] };
+ const h = await harness({ snapshot, props: { salespeople }, rpc(name, args) {
+  if (name !== 'set_partner_individual_operator_cash') return;
+  snapshot.operator_only_ids = args.p_enabled ? [args.p_operator_id] : [];
+  return { data: { saved: true, operator_id: args.p_operator_id, operator_only: args.p_enabled }, error: null };
+ } });
+ const policyForm = () => renderer.root.findAllByType('form').find(form =>
+  form.findAllByType('h4').some(heading => heading.children.includes('Caixa por operador')));
+ assert.equal(policyForm(), undefined);
+ await h.update({ canConfigureOperatorCash: true });
+ const select = policyForm().findByType('select');
+ assert.deepEqual(select.findAllByType('option').map(option => option.props.value), ['', 'employee', 'manager']);
+ await act(async () => select.props.onChange({ target: { value: 'employee' } }));
+ await act(async () => policyForm().findByType('input').props.onChange({ target: { value: 'owner-pass' } }));
+ await act(async () => submit(policyForm()));
+ const saved = h.calls.find(call => call.name === 'set_partner_individual_operator_cash');
+ assert.equal(saved.args.p_operator_id, 'employee');
+ assert.equal(saved.args.p_enabled, true);
+ assert.ok(button('Permitir caixa compartilhado'));
+ await act(async () => select.props.onChange({ target: { value: 'manager' } }));
+ assert.ok(button('Exigir caixa próprio'));
+ assert.equal(policyForm().findByType('input').props.value, '');
+});
