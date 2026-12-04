@@ -156,3 +156,11 @@ test('a restored owner-selected operator requires a fresh PIN before reading or 
   try {assert.equal(api.status,'authorize');await act(async()=>{await assert.rejects(api.assertOpen(),/Confirme o PIN/);});assert.equal(calls,0);}
   finally {act(()=>view.unmount());}
 });
+
+test('separate cash mode never falls back to another operator or managed checkout destination', () => {
+  const snapshot = { actor_key: 'owner', can_manage: true, operator_only: true, sessions: [managerSession, ownerSession] };
+  assert.equal(helpers.checkoutCash(snapshot, 'branch').current.id, ownerSession.id);
+  assert.equal(helpers.checkoutCash({ ...snapshot, sessions: [managerSession] }, 'branch').current, null);
+  assert.equal(helpers.checkoutCash(snapshot, 'branch', managerSession.id).current, null);
+  assert.equal(helpers.checkoutCash({ ...snapshot, operator_only: false }, 'branch', managerSession.id).current.id, managerSession.id);
+});

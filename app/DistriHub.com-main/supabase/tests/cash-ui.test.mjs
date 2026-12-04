@@ -55,7 +55,15 @@ test('owner sees all open cash registers and opens an employee report without ch
  const section=renderer.root.findByProps({'aria-label':'Visão geral dos caixas'});
  const text=JSON.stringify(section.toJSON?.()??renderer.toJSON());
  assert.match(text,/Funcionário/);assert.match(text,/Proprietário/);
+ const operator=section.findByProps({'aria-label':'Operador dos caixas'});
+ assert.equal(section.findAllByProps({className:'cash-summary'}).length,0);
+ await act(async()=>operator.props.onChange({target:{value:'todos'}}));
  assert.ok(section.findAllByType('strong').some(node=>node.children.join('').replace(/\s/g,'')==='R$215,00'));
+ const totals=section.findByProps({className:'cash-summary'}).findAllByType('strong');
+ assert.ok(totals.some(node=>node.children.join('').replace(/\s/g,'')==='R$100,00'));
+ await act(async()=>operator.props.onChange({target:{value:employeeSession.actor_key}}));
+ assert.equal(section.findAllByProps({className:'cash-summary'}).length,0);
+ assert.deepEqual(section.findAllByProps({className:'cash-overview-operator'}).map(cell=>cell.children.join('')),['Funcionário']);
  const report=section.findAllByType('tr').find(row=>row.findAllByType('td').some(cell=>cell.children.includes('Funcionário')));
  await act(async()=>report.findByType('button').props.onClick());
  const selects=renderer.root.findAllByType('select');
@@ -70,18 +78,18 @@ test('cash background refresh preserves mounted overview, filters and report ins
  const snapshot={actor_key:'owner',sessions:[ownerSession],movements:[],sales:[],can_manage:true,can_view_overview:true};
  const h=await harness({rpc:()=>++reads===1?{data:snapshot,error:null}:new Promise(resolve=>{release=resolve;})});
  const overviewNode=renderer.root.findByProps({'aria-label':'Visão geral dos caixas'});
- const search=renderer.root.findByProps({'aria-label':'Buscar operador nos caixas'});
- await act(async()=>search.props.onChange({target:{value:'Proprietário'}}));
+ const operator=renderer.root.findByProps({'aria-label':'Operador dos caixas'});
+ await act(async()=>operator.props.onChange({target:{value:ownerSession.actor_key}}));
  const form=renderer.root.findAllByType('form')[0];
  await act(async()=>h.events.dispatchEvent(new Event('focus')));
  assert.equal(renderer.root.findByProps({'aria-label':'Visão geral dos caixas'}),overviewNode);
  assert.equal(renderer.root.findAllByType('form')[0],form);
- assert.equal(renderer.root.findByProps({'aria-label':'Buscar operador nos caixas'}).props.value,'Proprietário');
+ assert.equal(renderer.root.findByProps({'aria-label':'Operador dos caixas'}).props.value,ownerSession.actor_key);
  assert.doesNotMatch(rendered(),/Carregando caixa/);
  assert.equal(renderer.root.findByProps({'aria-label':'Caixa para operar'}).props.disabled,true);
  await act(async()=>release({data:snapshot,error:null}));
  assert.equal(renderer.root.findByProps({'aria-label':'Visão geral dos caixas'}),overviewNode);
- assert.equal(renderer.root.findByProps({'aria-label':'Buscar operador nos caixas'}).props.value,'Proprietário');
+ assert.equal(renderer.root.findByProps({'aria-label':'Operador dos caixas'}).props.value,ownerSession.actor_key);
 });
 
 test('cash coalesces simultaneous focus/visibility reads without duplicating RPC',async()=>{
@@ -112,6 +120,7 @@ test('overview filters branch, preserves closed snapshots and pages results with
  await act(async()=>{renderer=TestRenderer.create(React.createElement(overview.CashOverview,{branchId:'branch',branchName:'Filial A',sessions,movements:[{session_id:'closed',kind:'venda',payment_method:'dinheiro',amount:9999}],onViewReport(){}}));});
  assert.equal(renderer.root.findAllByType('tbody')[0].findAllByType('tr').length,25);
  assert.doesNotMatch(rendered(),/Outra filial/);
+ await act(async()=>renderer.root.findByProps({'aria-label':'Operador dos caixas'}).props.onChange({target:{value:'todos'}}));
  assert.ok(renderer.root.findAllByType('strong').some(node=>node.children.join('').replace(/\s/g,'')==='R$300,00'));
  await act(async()=>button('Próxima página').props.onClick());
  assert.equal(renderer.root.findAllByType('tbody')[0].findAllByType('tr').length,5);
@@ -119,7 +128,7 @@ test('overview filters branch, preserves closed snapshots and pages results with
  const cells=renderer.root.findAllByType('tbody')[0].findAllByType('td').map(node=>node.children.filter(child=>typeof child==='string').join('').replace(/\s/g,''));
  assert.ok(cells.includes('R$190,00'));assert.ok(cells.includes('R$70,00'));assert.ok(cells.includes('-R$10,00'));
  assert.ok(!cells.includes('R$9.999,00'));
- await act(async()=>renderer.root.findByProps({'aria-label':'Buscar operador nos caixas'}).props.onChange({target:{value:'inexistente'}}));
+ await act(async()=>renderer.root.findByProps({'aria-label':'Operador dos caixas'}).props.onChange({target:{value:'inexistente'}}));
  assert.match(rendered(),/Nenhum caixa encontrado/);
 });
 

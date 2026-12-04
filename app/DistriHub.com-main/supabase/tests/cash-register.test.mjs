@@ -260,7 +260,7 @@ test('invalid freight is rejected atomically without stock or cash writes', asyn
   assert.equal((await sql('SELECT count(*)::int AS n FROM partner_cash_movements')).rows[0].n,0);
 });
 beforeEach(async () => {
-  await db.exec('RESET ROLE; TRUNCATE rma_requests_v2');
+  await db.exec('RESET ROLE; TRUNCATE rma_requests_v2, partner_cash_movements');
   await db.exec('RESET ROLE; TRUNCATE partner_plan_change_requests,fiscal_documents,fiscal_tax_rules,fiscal_inutilizations,partner_cash_movements,partner_cash_sessions,partner_audit_logs,stock_movements,partner_invoices,partner_sales,partner_products,partner_customers,partner_salespeople,partner_branches,partner_profiles CASCADE; TRUNCATE auth.users CASCADE');
   [owner,other,branch,foreignBranch,employee,employeeAuth,manager,product]=Array.from({length:8},()=>randomUUID());
   await sql('INSERT INTO auth.users(id) VALUES($1),($2)',[owner,other]);
@@ -1109,4 +1109,39 @@ test('credit and debit cards stay distinct in closed cash, cancellation and refu
   await refund('cartao_credito', credit.id);
   assert.deepEqual((await sql('SELECT partner_cash_private.totals($1) AS totals', [refundSession])).rows[0].totals,
     { dinheiro: 0, pix: 0, cartao: 0, cartao_credito: -10, cartao_debito: -10, faturado: 0 });
+});
+
+test('company can require own cash for both regular and supervised checkout while owner sees both sessions', async () => {
+  await db.exec("CREATE SCHEMA partner_owner_private");
+  await db.exec("CREATE FUNCTION partner_owner_private.verify(text) RETURNS boolean LANGUAGE sql AS $$ SELECT $1 = 'owner-password' AND EXISTS (SELECT 1 FROM public.partner_profiles WHERE id = auth.uid()) $$");
+  await db.exec(await read('../migrations/20261204154000_operator_only_checkout.sql'));
+
+  const ownerCash = await mutate('abrir', 25);
+  const configure = async (value, password) => (await sql('SELECT set_partner_operator_only_checkout($1,$2) result', [value, password])).rows[0].result;
+  assert.equal((await configure(true, 'incorrect')).saved, false);
+  await login(employeeAuth);
+  assert.equal((await configure(true, 'owner-password')).saved, false);
+  const shared = await sale();
+  assert.equal((await sql("SELECT session_id FROM partner_cash_movements WHERE kind='venda' AND sale_id=$1", [shared.id])).rows[0].session_id, ownerCash);
+  await login(owner);
+  assert.equal((await configure(true, 'owner-password')).operator_only, true);
+  await login(employeeAuth);
+  const checkout = (await sql('SELECT read_partner_checkout_cash($1) result', [branch])).rows[0].result;
+  assert.equal(checkout.operator_only, true);
+  await assert.rejects(sale(), /Abra o caixa/);
+
+  const employeeCash = await mutate('abrir', 10);
+  const employeeSale = await sale();
+  await login(owner);
+  const ownerSale = await sale();
+  await assert.rejects(supervisedSale(employeeCash), /Abra o caixa/);
+  assert.deepEqual((await sql("SELECT session_id FROM partner_cash_movements WHERE sale_id = $1", [employeeSale.id])).rows,
+    [{ session_id: employeeCash }]);
+  assert.deepEqual((await sql("SELECT session_id FROM partner_cash_movements WHERE sale_id = $1", [ownerSale.id])).rows,
+    [{ session_id: ownerCash }]);
+  const report = (await sql('SELECT read_partner_cash_register($1) result', [branch])).rows[0].result;
+  assert.equal(report.can_view_overview, true);
+  assert.equal(report.operator_only, true);
+  assert.deepEqual(report.sessions.map(row => row.id).sort(), [employeeCash, ownerCash].sort());
+  assert.equal((await configure(false, 'owner-password')).operator_only, false);
 });

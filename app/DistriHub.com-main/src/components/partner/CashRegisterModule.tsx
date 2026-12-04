@@ -22,9 +22,10 @@ type Props = {
   managedSessionId?: string | null;
   onManageSession?: (session: CashSession | null) => void;
   onGoToPdv?: () => void;
+  canConfigureOperatorCash?: boolean;
 };
 
-export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, sales, operatorId, operatorPin, salespeople, isActive = true, managedSessionId = null, onManageSession, onGoToPdv }: Props) {
+export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, sales, operatorId, operatorPin, salespeople, isActive = true, managedSessionId = null, onManageSession, onGoToPdv, canConfigureOperatorCash = false }: Props) {
   const [sessions, setSessions] = useState<CashSession[]>([]);
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -49,6 +50,10 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const [actorKey, setActorKey] = useState('');
   const [canManage, setCanManage] = useState(false);
   const [canViewOverview, setCanViewOverview] = useState(false);
+  const [operatorOnly, setOperatorOnly] = useState(false);
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const policyLock = useRef(false);
   const [cashSales, setCashSales] = useState<PartnerSale[]>([]);
   const inFlight = useRef(false);
   const reportRef = useRef<HTMLElement | null>(null);
@@ -77,6 +82,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
       setActorKey(data.actor_key);
       setCanManage(data.can_manage === true);
       setCanViewOverview(data.can_view_overview === true);
+      setOperatorOnly(data.operator_only === true);
       setCashSales(data.sales ?? []);
     }
   }, [branchId, operatorId, operatorPin, scopeKey]);
@@ -84,7 +90,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   useEffect(() => {
     hasSnapshot.current = false;
     setLoading(true); setError(null); setNotice(null); setSessions([]); setMovements([]);
-    setActorKey(''); setCanManage(false); setCanViewOverview(false); setCashSales([]);
+    setActorKey(''); setCanManage(false); setCanViewOverview(false); setOperatorOnly(false); setCashSales([]); setOwnerPassword('');
     setSelectedId(''); setExpandedSale(null); setSupervisorPin(''); setCounted(''); setNotes('');
     setOpening('0'); setAmount(''); setKind('sangria'); setReason(''); setSupervisorId('');
     setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
@@ -232,6 +238,37 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     finally { inFlight.current = false; setBusy(false); }
   }
 
+  async function saveOperatorPolicy(event: React.FormEvent) {
+    event.preventDefault();
+    if (!supabase || !canConfigureOperatorCash || !hasSnapshot.current || !ownerPassword || policyLock.current || inFlight.current) return;
+
+    const scope = context.current.scopeKey;
+    const desired = !operatorOnly;
+    policyLock.current = true;
+    setSavingPolicy(true);
+    setError(null);
+    setNotice(null);
+    setOwnerPassword('');
+    try {
+      const { data, error } = await supabase.rpc('set_partner_operator_only_checkout', {
+        p_enabled: desired, p_owner_password: ownerPassword,
+      });
+      if (context.current.scopeKey !== scope) return;
+      if (error || data?.saved !== true || data.operator_only !== desired) {
+        throw error ?? new Error(data?.message || 'A configuração do caixa não foi confirmada.');
+      }
+      setOperatorOnly(desired);
+      onManageSession?.(null);
+      setNotice(desired ? 'Cada operador deve usar o próprio caixa para vender.' : 'O caixa compartilhado foi liberado.');
+      window.dispatchEvent(new Event('distrihub:cash-changed'));
+    } catch (cause) {
+      if (context.current.scopeKey === scope) setError(pdvErrorMessage(cause));
+    } finally {
+      policyLock.current = false;
+      setSavingPolicy(false);
+    }
+  }
+
   function authorization() {
     return <div className="cash-fields">
       <label>Responsável (gerente ou administrador)<select value={supervisorId} onChange={e => setSupervisorId(e.target.value)} disabled={busy}>
@@ -253,6 +290,17 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     {notice && <p role="status">{notice}</p>}
     {canManage && canViewOverview && hasSnapshot.current && !error && <CashOverview timeZone={timeZone} key={branchId} branchId={branchId} branchName={branchName} sessions={sessions} movements={movements}
       onViewReport={id => { setSelectedId(id); reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
+    {canConfigureOperatorCash && hasSnapshot.current && <form className="cash-card" onSubmit={saveOperatorPolicy}>
+      <h4>Caixa por operador</h4>
+      <p>{operatorOnly ? 'Caixas separados. Cada operador finaliza vendas no próprio caixa.' : 'Caixa compartilhado. Um operador sem caixa próprio aberto pode usar outro caixa aberto da filial.'}</p>
+      <div className="cash-fields">
+        <label>Senha da Área do proprietário<input type="password" required autoComplete="current-password" value={ownerPassword}
+          onChange={event => setOwnerPassword(event.target.value)} disabled={savingPolicy} /></label>
+      </div>
+      <button className="module-submit-btn" disabled={busy || loading || savingPolicy || Boolean(pending)}>
+        {savingPolicy ? 'Salvando...' : operatorOnly ? 'Permitir caixa compartilhado' : 'Exigir caixa próprio'}
+      </button>
+    </form>}
     {canManage && onManageSession && <section className="cash-card">
       <label>Caixa para operar<select aria-label="Caixa para operar" value={managedSessionId ?? ''} disabled={busy || loading || Boolean(pending)} onChange={e => {
         const session = sessions.find(item => item.id === e.target.value && !item.closed_at) ?? null;
@@ -263,15 +311,15 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         <option value="">Meu caixa</option>
         {otherOpenSessions.map(session => <option key={session.id} value={session.id}>{session.operator_name} · Caixa aberto</option>)}
       </select></label>
-      <p>Gerente e proprietário podem finalizar vendas, registrar movimentos e fechar o caixa selecionado. O sistema registra o responsável pela operação.</p>
-      {current && onGoToPdv && <button className="module-submit-btn" disabled={busy || loading || Boolean(pending)} onClick={onGoToPdv}>Ir ao PDV · Caixa de {current.operator_name}</button>}
+      <p>{operatorOnly ? 'Gerente e proprietário podem registrar movimentos e fechar o caixa selecionado. As vendas usam o próprio caixa do operador.' : 'Gerente e proprietário podem finalizar vendas, registrar movimentos e fechar o caixa selecionado. O sistema registra o responsável pela operação.'}</p>
+      {current && onGoToPdv && (!operatorOnly || !supervised) && <button className="module-submit-btn" disabled={busy || loading || Boolean(pending)} onClick={onGoToPdv}>Ir ao PDV · Caixa de {current.operator_name}</button>}
       {managedSessionId && !current && !loading && <p role="alert">O caixa selecionado foi fechado ou não está mais disponível. Selecione outro caixa.</p>}
     </section>}
     {pending && <section className="cash-card"><p>Há uma operação com resultado ainda não confirmado: {pending.action} · {money.format(pending.amount)}. Confirme antes de iniciar outra operação.</p>
       {authorization()}<button className="module-submit-btn" disabled={busy || loading} onClick={() => void mutate(pending.action, true)}>Confirmar operação pendente</button>
     </section>}
     {loading && !hasSnapshot.current ? <p>Carregando caixa...</p> : <>
-      {!current && !error && otherOpenSessions.length > 0 && <p role="status">Há caixas abertos de {otherOpenSessions.map(session => session.operator_name).join(', ')}. Você pode finalizar vendas no PDV usando o caixa aberto da filial; o colaborador ficará registrado em cada venda.</p>}
+      {!current && !error && otherOpenSessions.length > 0 && <p role="status">Há caixas abertos de {otherOpenSessions.map(session => session.operator_name).join(', ')}. {operatorOnly ? 'Abra seu próprio caixa antes de finalizar uma venda.' : 'Você pode finalizar vendas no PDV usando o caixa aberto da filial; o colaborador ficará registrado em cada venda.'}</p>}
       {!current && !managedSessionId && actorKey && <section className="cash-card"><h4>Abrir caixa</h4><p>Informe o dinheiro disponível para troco. Pré-vendas não entram no saldo até serem finalizadas.</p>
         <form onSubmit={e => { e.preventDefault(); void mutate('abrir'); }} className="cash-fields">
           <label>Troco inicial (R$)<input inputMode="decimal" value={opening} onChange={e => setOpening(e.target.value)} disabled={busy || loading} required /></label>

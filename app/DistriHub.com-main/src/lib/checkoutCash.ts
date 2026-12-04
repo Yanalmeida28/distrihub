@@ -1,15 +1,16 @@
 import type { CashSession } from './cashRegister';
 
 export type CheckoutCashSession = Pick<CashSession, 'id' | 'branch_id' | 'actor_key' | 'operator_id' | 'operator_name' | 'opened_at' | 'closed_at'>;
-export type CheckoutCashSnapshot = { actor_key: string; sessions: CheckoutCashSession[] };
+export type CheckoutCashSnapshot = { actor_key: string; sessions: CheckoutCashSession[]; operator_only?: boolean };
 
 export function checkoutCash(snapshot: CheckoutCashSnapshot & { can_manage?: boolean }, branchId: string, managedSessionId?: string | null) {
   const open = snapshot.sessions.filter(session => session.branch_id === branchId && !session.closed_at)
     .sort((a, b) => b.opened_at.localeCompare(a.opened_at) || b.id.localeCompare(a.id));
+  const eligible = snapshot.operator_only ? open.filter(session => session.actor_key === snapshot.actor_key) : open;
   return {
     current: managedSessionId
-      ? (snapshot.can_manage ? open.find(session => session.id === managedSessionId) : null) ?? null
-      : open.find(session => session.actor_key === snapshot.actor_key) ?? open[0] ?? null,
+      ? (snapshot.can_manage ? eligible.find(session => session.id === managedSessionId) : null) ?? null
+      : eligible.find(session => session.actor_key === snapshot.actor_key) ?? eligible[0] ?? null,
     others: open.filter(session => session.actor_key !== snapshot.actor_key),
   };
 }

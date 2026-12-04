@@ -89,8 +89,8 @@ export function cashBusinessDay(value: string | Date, timeZone?: string): string
   return Number.isNaN(date.getTime()) ? '' : adminBusinessDay(date, timeZone);
 }
 
-export function cashDaySalesTotal(movements: CashMovement[], sessions: CashSession[], branchId: string, actorKey: string, day: string, timeZone?: string): number {
-  const sessionIds = new Set(sessions.filter(session => session.branch_id === branchId && session.actor_key === actorKey).map(session => session.id));
+export function cashDaySalesTotal(movements: CashMovement[], sessions: CashSession[], branchId: string, actorKey: string | null, day: string, timeZone?: string): number {
+  const sessionIds = new Set(sessions.filter(session => session.branch_id === branchId && (actorKey === null || session.actor_key === actorKey)).map(session => session.id));
   return movements.filter(movement => sessionIds.has(movement.session_id) && cashBusinessDay(movement.created_at, timeZone) === day &&
     ['venda', 'estorno', 'devolucao'].includes(movement.kind) && ['dinheiro', 'pix', 'cartao', 'cartao_credito', 'cartao_debito', 'faturado', 'credito_rma'].includes(movement.payment_method))
     .reduce((sum, movement) => sum + (movement.kind === 'venda' ? 1 : -1) * Math.round(Number(movement.amount) * 100), 0) / 100;

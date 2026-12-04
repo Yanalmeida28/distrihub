@@ -1,6 +1,6 @@
 import { businessTimeZone } from '../../lib/adminDashboard';
 import { useMemo, useState } from 'react';
-import { cashTotals, type CashMovement, type CashSession } from '../../lib/cashRegister';
+import { cashBusinessDay, cashDaySalesTotal, cashTotals, type CashMovement, type CashSession } from '../../lib/cashRegister';
 import { money } from '../../utils';
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
 
 export function CashOverview({ timeZone, branchId, branchName, sessions, movements, onViewReport }: Props) {
   const [status, setStatus] = useState('abertos');
-  const [search, setSearch] = useState('');
+  const [operator, setOperator] = useState('');
   const [page, setPage] = useState(0);
   const rows = useMemo(() => {
     const grouped = new Map<string, CashMovement[]>();
@@ -29,25 +29,40 @@ export function CashOverview({ timeZone, branchId, branchName, sessions, movemen
       return { session, totals, expected };
     }).sort((a, b) => b.session.opened_at.localeCompare(a.session.opened_at) || b.session.id.localeCompare(a.session.id));
   }, [branchId, sessions, movements]);
-  const open = rows.filter(row => !row.session.closed_at);
+  const operators = new Map<string, string>();
+  for (const { session } of rows) {
+    if (!operators.has(session.actor_key)) operators.set(session.actor_key, session.operator_name);
+  }
+  const showTotals = operator === 'todos';
+  const open = showTotals ? rows.filter(row => !row.session.closed_at) : [];
+  const dailySales = showTotals
+    ? cashDaySalesTotal(movements, sessions, branchId, null, cashBusinessDay(new Date(), timeZone), timeZone)
+    : 0;
   const filtered = rows.filter(({ session }) =>
     (status === 'todos' || (status === 'abertos' ? !session.closed_at : Boolean(session.closed_at))) &&
-    session.operator_name.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')));
+    (!operator || showTotals || session.actor_key === operator));
   const pages = Math.max(1, Math.ceil(filtered.length / 25));
   const currentPage = Math.min(page, pages - 1);
   if (rows.some(row => row.session.history_complete === false)) return <section className="cash-card"><p role="alert">O resumo dos caixas está incompleto. Atualize os dados antes de conferir os saldos.</p></section>;
   return <section className="cash-card cash-overview" aria-label="Visão geral dos caixas">
     <h4>Visão geral dos caixas · {branchName}</h4>
     <p>Acompanhe os caixas da filial sem trocar de operador. Um caixa pode reunir vendas de vários colaboradores; o relatório identifica quem finalizou cada venda.</p>
-    <div className="cash-summary">
+    <div className="cash-fields">
+      <label>Operador<select aria-label="Operador dos caixas" value={operator} onChange={event => { setOperator(event.target.value); setPage(0); }}>
+        <option value="">Selecione uma visão</option>
+        <option value="todos">Todos os operadores</option>
+        {[...operators].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([actor, name]) => (
+          <option key={actor} value={actor}>{name}</option>
+        ))}
+      </select></label>
+      <label>Situação<select aria-label="Situação dos caixas" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}><option value="abertos">Abertos</option><option value="fechados">Fechados</option><option value="todos">Todos</option></select></label>
+    </div>
+    {showTotals && <div className="cash-summary">
       <div><small>Caixas abertos</small><strong>{open.length}</strong></div>
       <div><small>Dinheiro esperado nos caixas abertos</small><strong>{money.format(open.reduce((sum, row) => sum + Math.round(row.expected * 100), 0) / 100)}</strong></div>
+      <div><small>Total de vendas de hoje em todos os caixas</small><strong>{money.format(dailySales)}</strong></div>
       <div><small>Caixas fechados no histórico</small><strong>{rows.length - open.length}</strong></div>
-    </div>
-    <div className="cash-fields">
-      <label>Situação<select aria-label="Situação dos caixas" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}><option value="abertos">Abertos</option><option value="fechados">Fechados</option><option value="todos">Todos</option></select></label>
-      <label>Operador<input aria-label="Buscar operador nos caixas" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="Buscar pelo nome" /></label>
-    </div>
+    </div>}
     <div className="stock-table-wrap cash-overview-wrap"><table className="rma-table cash-overview-table"><thead><tr><th>Operador</th><th>Abertura</th><th>Situação</th><th>Dinheiro esperado</th><th>PIX líquido</th><th>Cartões líquidos</th><th>Faturado a receber</th><th>Diferença no fechamento</th><th>Relatório</th></tr></thead><tbody>
       {filtered.slice(currentPage * 25, (currentPage + 1) * 25).map(({ session, totals, expected }) => <tr key={session.id}>
         <td data-label="Operador" className="cash-overview-operator">{session.operator_name}</td><td data-label="Abertura">{new Date(session.opened_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)}</td><td data-label="Situação">{session.closed_at ? 'Fechado' : 'Aberto'}</td>

@@ -2170,6 +2170,7 @@ export function PartnerPanel({
               {renderTab('caixa',
               <CashRegisterModule timeZone={storeSettings.personalization?.business_time_zone}
                 isActive={activeTab === 'caixa'}
+                canConfigureOperatorCash={Boolean(user && identity?.companyUserId === user.id && !isEmployeeRestricted && !pinOperator)}
                 managedSessionId={managedCashSession?.id ?? null}
                 onManageSession={setManagedCashSession}
                 onGoToPdv={!blockedTabs.includes('pdv') ? () => handleTabClick('pdv') : undefined}
