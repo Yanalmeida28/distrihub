@@ -1111,7 +1111,7 @@ test('credit and debit cards stay distinct in closed cash, cancellation and refu
     { dinheiro: 0, pix: 0, cartao: 0, cartao_credito: -10, cartao_debito: -10, faturado: 0 });
 });
 
-test('owner can require own cash globally or for one collaborator across regular and supervised checkout', async () => {
+test('automatic own cash replaces legacy opt-in and preserves totals across separate drawers', async () => {
   await db.exec("CREATE SCHEMA partner_owner_private");
   await db.exec("CREATE FUNCTION partner_owner_private.verify(text) RETURNS boolean LANGUAGE sql AS $$ SELECT $1 = 'owner-password' AND EXISTS (SELECT 1 FROM public.partner_profiles WHERE id = auth.uid()) $$");
   await db.exec(await read('../migrations/20261204154000_operator_only_checkout.sql'));
@@ -1179,4 +1179,30 @@ test('owner can require own cash globally or for one collaborator across regular
   assert.equal((await configureEmployee(employee, false)).operator_only, false);
   const sharedAgain = await sale();
   assert.equal((await sql('SELECT session_id FROM partner_cash_movements WHERE sale_id=$1', [sharedAgain.id])).rows[0].session_id, individualCash);
+
+  await db.exec(await read('../migrations/20261204170000_default_own_cash.sql'));
+  assert.equal((await sql("SELECT has_function_privilege('authenticated', 'public.set_partner_individual_operator_cash(uuid,boolean,text)', 'EXECUTE') AS allowed")).rows[0].allowed, false);
+  assert.equal((await sql("SELECT has_function_privilege('authenticated', 'public.set_partner_operator_only_checkout(boolean,text)', 'EXECUTE') AS allowed")).rows[0].allowed, false);
+  await assert.rejects(sale(), /Abra o caixa/);
+  await assert.rejects(supervisedSale(individualCash), /Abra o caixa/);
+  const newOwnerCash = await mutate('abrir', 0);
+  const newOwnerSale = await sale();
+  await login(employeeAuth);
+  const newEmployeeSale = await sale();
+  assert.deepEqual((await sql('SELECT sale_id, session_id FROM partner_cash_movements WHERE sale_id = ANY($1::uuid[]) ORDER BY sale_id',
+    [[newOwnerSale.id, newEmployeeSale.id]])).rows, [
+    { sale_id: newOwnerSale.id, session_id: newOwnerCash },
+    { sale_id: newEmployeeSale.id, session_id: individualCash },
+  ].sort((a, b) => a.sale_id.localeCompare(b.sale_id)));
+  assert.equal((await sql('SELECT sum(total)::numeric as total FROM partner_sales WHERE id = ANY($1::uuid[])',
+    [[newOwnerSale.id, newEmployeeSale.id]])).rows[0].total, '200.00');
+  await mutate('fechar', 300, { session: individualCash });
+  await assert.rejects(sale(), /Abra o caixa/);
+  const reopenedCash = await mutate('abrir', 0);
+  const reopenedSale = await sale();
+  assert.equal((await sql('SELECT session_id FROM partner_cash_movements WHERE sale_id=$1', [reopenedSale.id])).rows[0].session_id, reopenedCash);
+  await login(owner);
+  const overview = (await sql('SELECT read_partner_cash_register($1) report', [branch])).rows[0].report;
+  assert.equal(overview.can_view_overview, true);
+  assert.deepEqual(overview.sessions.filter(session => !session.closed_at).map(session => session.id).sort(), [newOwnerCash, reopenedCash].sort());
 });

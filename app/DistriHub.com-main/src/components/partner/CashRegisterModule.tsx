@@ -22,10 +22,9 @@ type Props = {
   managedSessionId?: string | null;
   onManageSession?: (session: CashSession | null) => void;
   onGoToPdv?: () => void;
-  canConfigureOperatorCash?: boolean;
 };
 
-export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, sales, operatorId, operatorPin, salespeople, isActive = true, managedSessionId = null, onManageSession, onGoToPdv, canConfigureOperatorCash = false }: Props) {
+export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, sales, operatorId, operatorPin, salespeople, isActive = true, managedSessionId = null, onManageSession, onGoToPdv }: Props) {
   const [sessions, setSessions] = useState<CashSession[]>([]);
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -50,13 +49,6 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const [actorKey, setActorKey] = useState('');
   const [canManage, setCanManage] = useState(false);
   const [canViewOverview, setCanViewOverview] = useState(false);
-  const [operatorOnly, setOperatorOnly] = useState(false);
-  const [operatorOnlyCompany, setOperatorOnlyCompany] = useState(false);
-  const [operatorOnlyIds, setOperatorOnlyIds] = useState<string[]>([]);
-  const [policyOperatorId, setPolicyOperatorId] = useState('');
-  const [ownerPassword, setOwnerPassword] = useState('');
-  const [savingPolicy, setSavingPolicy] = useState(false);
-  const policyLock = useRef(false);
   const [cashSales, setCashSales] = useState<PartnerSale[]>([]);
   const inFlight = useRef(false);
   const reportRef = useRef<HTMLElement | null>(null);
@@ -85,9 +77,6 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
       setActorKey(data.actor_key);
       setCanManage(data.can_manage === true);
       setCanViewOverview(data.can_view_overview === true);
-      setOperatorOnly(data.operator_only === true);
-      setOperatorOnlyCompany(data.operator_only_company === true);
-      setOperatorOnlyIds(Array.isArray(data.operator_only_ids) ? data.operator_only_ids : []);
       setCashSales(data.sales ?? []);
     }
   }, [branchId, operatorId, operatorPin, scopeKey]);
@@ -95,8 +84,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   useEffect(() => {
     hasSnapshot.current = false;
     setLoading(true); setError(null); setNotice(null); setSessions([]); setMovements([]);
-    setActorKey(''); setCanManage(false); setCanViewOverview(false); setOperatorOnly(false); setCashSales([]); setOwnerPassword('');
-    setOperatorOnlyCompany(false); setOperatorOnlyIds([]); setPolicyOperatorId('');
+    setActorKey(''); setCanManage(false); setCanViewOverview(false); setCashSales([]);
     setSelectedId(''); setExpandedSale(null); setSupervisorPin(''); setCounted(''); setNotes('');
     setOpening('0'); setAmount(''); setKind('sangria'); setReason(''); setSupervisorId('');
     setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
@@ -134,10 +122,6 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     ? canManage ? sessions.find(s => s.id === managedSessionId && !s.closed_at) : undefined
     : ownCurrent;
   const supervised = Boolean(current && current.actor_key !== actorKey);
-  const policyOperators = salespeople.filter(person => person.active);
-  const policyOperator = policyOperators.find(person => person.id === policyOperatorId);
-  const selectedRequiresOwnCash = operatorOnlyIds.includes(policyOperatorId);
-  const canSellInSelectedCash = !supervised || (!operatorOnly && !operatorOnlyIds.includes(current?.actor_key ?? ''));
   const otherOpenSessions = sessions.filter(s => !s.closed_at && s.actor_key !== actorKey);
   const selected = sessions.find(s => s.id === selectedId) ?? current ?? sessions[0];
   const selectedMovements = movements.filter(m => m.session_id === selected?.id);
@@ -145,6 +129,15 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const today = cashBusinessDay(new Date(), timeZone);
   const dayTotal = cashDaySalesTotal(movements, sessions, branchId, selected?.actor_key ?? actorKey, today, timeZone);
   const expected = selected ? Math.round((Number(selected.opening_amount) + (totals.dinheiro ?? 0)) * 100) / 100 : 0;
+  const currentExpected = current ? Math.round((Number(current.opening_amount) +
+    (cashTotals(movements.filter(movement => movement.session_id === current.id)).dinheiro ?? 0)) * 100) / 100 : 0;
+  const normalizedCounted = counted.trim().replace(',', '.');
+  const closingHasDifference = /^\d+(\.\d{1,2})?$/.test(normalizedCounted) && Number(normalizedCounted) !== currentExpected;
+  const pendingMayNeedAuthorization = pending && (
+    pending.action === 'devolver' ||
+    (pending.action === 'movimentar' && pending.kind === 'sangria') ||
+    (pending.action === 'fechar' && (pending.sessionId !== current?.id || pending.amount !== currentExpected))
+  );
   const managers = salespeople.filter(p => p.is_active && ['administrador', 'gerente'].includes(p.role));
   const originalSaleMovements = movements.filter(movement => movement.kind === 'venda');
   const eligiblePayments = (saleId: string) => originalSaleMovements.filter(original =>
@@ -248,46 +241,6 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     finally { inFlight.current = false; setBusy(false); }
   }
 
-  async function saveOperatorPolicy(event: React.FormEvent) {
-    event.preventDefault();
-    if (!supabase || !canConfigureOperatorCash || !hasSnapshot.current || !ownerPassword || policyLock.current || inFlight.current) return;
-
-    const scope = context.current.scopeKey;
-    if (!operatorOnlyCompany && !policyOperator) return;
-    const targetId = operatorOnlyCompany ? null : policyOperatorId;
-    const desired = targetId !== null && !selectedRequiresOwnCash;
-    policyLock.current = true;
-    setSavingPolicy(true);
-    setError(null);
-    setNotice(null);
-    setOwnerPassword('');
-    try {
-      const credentials = { p_enabled: desired, p_owner_password: ownerPassword };
-      const { data, error } = targetId
-        ? await supabase.rpc('set_partner_individual_operator_cash', { ...credentials, p_operator_id: targetId })
-        : await supabase.rpc('set_partner_operator_only_checkout', credentials);
-      if (context.current.scopeKey !== scope) return;
-      if (error || data?.saved !== true || data.operator_only !== desired || (targetId && data.operator_id !== targetId)) {
-        throw error ?? new Error(data?.message || 'A configuração do caixa não foi confirmada.');
-      }
-      if (targetId && policyOperator) {
-        setOperatorOnlyIds(ids => desired ? [...new Set([...ids, targetId])] : ids.filter(id => id !== targetId));
-        setNotice(desired ? `Caixa próprio obrigatório para ${policyOperator.name}.` : `Caixa compartilhado permitido para ${policyOperator.name}.`);
-      } else {
-        setOperatorOnlyCompany(false);
-        setOperatorOnly(false);
-        setNotice('Exigência geral desativada. As configurações individuais continuam valendo.');
-      }
-      onManageSession?.(null);
-      window.dispatchEvent(new Event('distrihub:cash-changed'));
-    } catch (cause) {
-      if (context.current.scopeKey === scope) setError(pdvErrorMessage(cause));
-    } finally {
-      policyLock.current = false;
-      setSavingPolicy(false);
-    }
-  }
-
   function authorization() {
     return <div className="cash-fields">
       <label>Responsável (gerente ou administrador)<select value={supervisorId} onChange={e => setSupervisorId(e.target.value)} disabled={busy}>
@@ -309,31 +262,6 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     {notice && <p role="status">{notice}</p>}
     {canManage && canViewOverview && hasSnapshot.current && !error && <CashOverview timeZone={timeZone} key={branchId} branchId={branchId} branchName={branchName} sessions={sessions} movements={movements}
       onViewReport={id => { setSelectedId(id); reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
-    {canConfigureOperatorCash && hasSnapshot.current && <form className="cash-card" onSubmit={saveOperatorPolicy}>
-      <h4>Caixa por operador</h4>
-      {operatorOnlyCompany
-        ? <p>A exigência está ativa para toda a conta. Desative a exigência geral para configurar por colaborador.</p>
-        : <div className="cash-fields">
-          <label>Colaborador<select value={policyOperatorId} onChange={event => {
-            setPolicyOperatorId(event.target.value);
-            setOwnerPassword('');
-            setNotice(null);
-          }} disabled={busy || loading || savingPolicy}>
-            <option value="">Selecione um colaborador</option>
-            {policyOperators.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-          </select></label>
-        </div>}
-      {policyOperator && !operatorOnlyCompany && <p>{selectedRequiresOwnCash ? 'Caixa próprio obrigatório' : 'Caixa compartilhado permitido'}</p>}
-      {(operatorOnlyCompany || policyOperator) && <>
-        <div className="cash-fields">
-          <label>Senha da Área do proprietário<input type="password" required autoComplete="current-password" value={ownerPassword}
-            onChange={event => setOwnerPassword(event.target.value)} disabled={savingPolicy} /></label>
-        </div>
-        <button className="module-submit-btn" disabled={busy || loading || savingPolicy || Boolean(pending)}>
-          {savingPolicy ? 'Salvando...' : operatorOnlyCompany ? 'Desativar exigência geral' : selectedRequiresOwnCash ? 'Permitir caixa compartilhado' : 'Exigir caixa próprio'}
-        </button>
-      </>}
-    </form>}
     {canManage && onManageSession && <section className="cash-card">
       <label>Caixa para operar<select aria-label="Caixa para operar" value={managedSessionId ?? ''} disabled={busy || loading || Boolean(pending)} onChange={e => {
         const session = sessions.find(item => item.id === e.target.value && !item.closed_at) ?? null;
@@ -344,16 +272,16 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         <option value="">Meu caixa</option>
         {otherOpenSessions.map(session => <option key={session.id} value={session.id}>{session.operator_name} · Caixa aberto</option>)}
       </select></label>
-      <p>{!canSellInSelectedCash || operatorOnly ? 'Gerente e proprietário podem registrar movimentos e fechar o caixa selecionado. As vendas usam o próprio caixa do operador.' : 'Gerente e proprietário podem finalizar vendas, registrar movimentos e fechar o caixa selecionado. O sistema registra o responsável pela operação.'}</p>
-      {current && onGoToPdv && canSellInSelectedCash && <button className="module-submit-btn" disabled={busy || loading || Boolean(pending)} onClick={onGoToPdv}>Ir ao PDV · Caixa de {current.operator_name}</button>}
+      <p>Selecione um caixa aberto para registrar movimentações ou fechar. As vendas do PDV entram no caixa do operador conectado.</p>
+      {current && onGoToPdv && !supervised && <button className="module-submit-btn" disabled={busy || loading || Boolean(pending)} onClick={onGoToPdv}>Ir ao PDV · Caixa de {current.operator_name}</button>}
       {managedSessionId && !current && !loading && <p role="alert">O caixa selecionado foi fechado ou não está mais disponível. Selecione outro caixa.</p>}
     </section>}
     {pending && <section className="cash-card"><p>Há uma operação com resultado ainda não confirmado: {pending.action} · {money.format(pending.amount)}. Confirme antes de iniciar outra operação.</p>
-      {authorization()}<button className="module-submit-btn" disabled={busy || loading} onClick={() => void mutate(pending.action, true)}>Confirmar operação pendente</button>
+      {pendingMayNeedAuthorization && authorization()}<button className="module-submit-btn" disabled={busy || loading} onClick={() => void mutate(pending.action, true)}>Confirmar operação pendente</button>
     </section>}
     {loading && !hasSnapshot.current ? <p>Carregando caixa...</p> : <>
-      {!current && !error && otherOpenSessions.length > 0 && <p role="status">{operatorOnly ? 'Abra seu próprio caixa antes de finalizar uma venda.' : 'O PDV informa quais caixas estão disponíveis para suas vendas.'}</p>}
-      {!current && !managedSessionId && actorKey && <section className="cash-card"><h4>Abrir caixa</h4><p>Informe o dinheiro disponível para troco. Pré-vendas não entram no saldo até serem finalizadas.</p>
+      {!current && !error && otherOpenSessions.length > 0 && <p role="status">Abra seu próprio caixa antes de finalizar uma venda.</p>}
+      {!current && !managedSessionId && actorKey && <section className="cash-card"><h4>Abrir caixa</h4><p>Informe o dinheiro disponível para troco. Seu PIN de operador já identifica a abertura. Pré-vendas não entram no saldo até serem finalizadas.</p>
         <form onSubmit={e => { e.preventDefault(); void mutate('abrir'); }} className="cash-fields">
           <label>Troco inicial (R$)<input inputMode="decimal" value={opening} onChange={e => setOpening(e.target.value)} disabled={busy || loading} required /></label>
           <button className="module-submit-btn" disabled={busy || loading || Boolean(pending)}>{busy ? 'Aguarde...' : 'Abrir caixa'}</button>
@@ -392,10 +320,10 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
           <button className="module-submit-btn" disabled={busy || !selectedRefundSale || !refundAmount || !refundReason.trim()}>Registrar devolução</button>
         </form>
         <form onSubmit={e => { e.preventDefault(); void mutate('fechar'); }}>
-          <h4>Fechar caixa</h4><p>Dinheiro esperado: <strong>{money.format(Number(current.opening_amount) + (cashTotals(movements.filter(m => m.session_id === current.id)).dinheiro ?? 0))}</strong></p>
+          <h4>Fechar caixa</h4><p>Dinheiro esperado: <strong>{money.format(currentExpected)}</strong></p>
           <div className="cash-fields"><label>Dinheiro contado (R$)<input inputMode="decimal" value={counted} onChange={e => setCounted(e.target.value)} required disabled={busy} /></label>
             <label>Observação / justificativa da diferença<input value={notes} onChange={e => setNotes(e.target.value)} maxLength={500} disabled={busy} /></label></div>
-          <p>Fechamentos com diferença exigem justificativa e autorização de gerente ou administrador.</p>{authorization()}
+          {closingHasDifference && <><p>O valor contado difere do esperado. Informe o motivo e a autorização para fechar.</p>{authorization()}</>}
           <button className="module-submit-btn" disabled={busy}>Confirmar fechamento</button>
         </form>
         </fieldset>

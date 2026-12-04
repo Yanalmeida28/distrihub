@@ -501,7 +501,7 @@ export function PartnerPanel({
     catch { /* Storage does not change account authorization. */ }
   }, [identity, isEmployeeRestricted, operatorScope, selectedBranchId]);
 
-  const checkoutCash = useCheckoutCash(effectiveBranchId, pinOperator?.id ?? null, pinOperator?.pin ?? null, managedCashSession?.operator_name ?? activeSalesperson?.name ?? 'Proprietário / Administrador', operatorScope, !accessLocked && deviceSession.ready && ['pdv', 'pedidos', 'caixa'].includes(activeTab), managedCashSession?.id ?? null, activeTab === 'pedidos' ? 'pedidos' : activeTab === 'caixa' ? 'caixa' : 'pdv');
+  const checkoutCash = useCheckoutCash(effectiveBranchId, pinOperator?.id ?? null, pinOperator?.pin ?? null, activeSalesperson?.name ?? 'Proprietário / Administrador', operatorScope, !accessLocked && deviceSession.ready && ['pdv', 'pedidos', 'caixa'].includes(activeTab), null, activeTab === 'pedidos' ? 'pedidos' : activeTab === 'caixa' ? 'caixa' : 'pdv');
   const refreshCash = checkoutCash.refresh;
   useEffect(() => {
     if (!accessLocked && deviceSession.ready && (activeTab === 'pdv' || activeTab === 'pedidos' || activeTab === 'caixa')) void refreshCash().catch(() => {});
@@ -1247,7 +1247,6 @@ export function PartnerPanel({
       {
         ...sale,
         branch_id: targetBranch,
-        cash_session_id: managedCashSession?.id ?? null,
         salesperson_id: activeSalesperson
           ? activeSalesperson.id
           : sale.salesperson_id || null,
@@ -1266,7 +1265,7 @@ export function PartnerPanel({
       customer_id: null, customer_name: 'Cliente Varejo', customer_type: 'varejo',
       items: sale.items, total: sale.total, payment_method: 'dinheiro', delivery_type: 'balcao',
       observations: 'Registro em contingencia: ' + sale.recordedAt + ' (UTC).',
-      branch_id: effectiveBranchId, cash_session_id: managedCashSession?.id ?? null,
+      branch_id: effectiveBranchId,
       salesperson_id: activeSalesperson?.id ?? null,
     }, operatorId, operatorPin, sale.id, () => checkoutCash.assertOpen(expectedCashId));
   }
@@ -1356,7 +1355,7 @@ export function PartnerPanel({
       operatorId,
       operatorPin,
       paymentSplits,
-      managedCashSession?.id ?? null,
+      null,
       edits,
     );
   }
@@ -2170,7 +2169,6 @@ export function PartnerPanel({
               {renderTab('caixa',
               <CashRegisterModule timeZone={storeSettings.personalization?.business_time_zone}
                 isActive={activeTab === 'caixa'}
-                canConfigureOperatorCash={Boolean(user && identity?.companyUserId === user.id && !isEmployeeRestricted && !pinOperator)}
                 managedSessionId={managedCashSession?.id ?? null}
                 onManageSession={setManagedCashSession}
                 onGoToPdv={!blockedTabs.includes('pdv') ? () => handleTabClick('pdv') : undefined}

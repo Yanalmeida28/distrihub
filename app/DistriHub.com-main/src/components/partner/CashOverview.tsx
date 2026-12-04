@@ -46,7 +46,7 @@ export function CashOverview({ timeZone, branchId, branchName, sessions, movemen
   if (rows.some(row => row.session.history_complete === false)) return <section className="cash-card"><p role="alert">O resumo dos caixas está incompleto. Atualize os dados antes de conferir os saldos.</p></section>;
   return <section className="cash-card cash-overview" aria-label="Visão geral dos caixas">
     <h4>Visão geral dos caixas · {branchName}</h4>
-    <p>Acompanhe os caixas da filial sem trocar de operador. Um caixa pode reunir vendas de vários colaboradores; o relatório identifica quem finalizou cada venda.</p>
+    <p>Selecione um operador para conferir seus caixas ou Todos os operadores para ver o total da filial.</p>
     <div className="cash-fields">
       <label>Operador<select aria-label="Operador dos caixas" value={operator} onChange={event => { setOperator(event.target.value); setPage(0); }}>
         <option value="">Selecione uma visão</option>
