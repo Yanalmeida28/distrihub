@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
+import { newPasswordError, passwordSaveError } from '../utils';
+
 type UseSuperAdminAuthReturn = {
   verifyPassword: (email: string, password: string) => Promise<{ ok: boolean; error: string | null }>;
-  changePassword: (newPassword: string) => Promise<boolean>;
+  changePassword: (newPassword: string) => Promise<{ error: string | null }>;
   requestRecovery: (email: string) => Promise<{ error: string | null }>;
   resetPassword: (newPassword: string) => Promise<{ error: string | null }>;
 };
@@ -39,10 +41,12 @@ export function useSuperAdminAuth(): UseSuperAdminAuthReturn {
   }, []);
 
   const changePassword = useCallback(
-    async (newPassword: string): Promise<boolean> => {
-      if (!isSupabaseConfigured || !supabase) return false;
+    async (newPassword: string): Promise<{ error: string | null }> => {
+      if (!isSupabaseConfigured || !supabase) return { error: 'Supabase não configurado.' };
+      const invalidPassword = newPasswordError(newPassword);
+      if (invalidPassword) return { error: invalidPassword };
       const { error } = await supabase.auth.updateUser({ password: newPassword });
-      return !error;
+      return { error: error ? passwordSaveError(error) : null };
     },
     [],
   );
@@ -67,8 +71,10 @@ export function useSuperAdminAuth(): UseSuperAdminAuthReturn {
         return { error: 'Supabase não configurado.' };
       }
 
+      const invalidPassword = newPasswordError(newPassword);
+      if (invalidPassword) return { error: invalidPassword };
       const { error } = await supabase.auth.updateUser({ password: newPassword });
-      return { error: error?.message ?? null };
+      return { error: error ? passwordSaveError(error) : null };
     },
     [],
   );

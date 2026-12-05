@@ -8,7 +8,7 @@ import {
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useSuperAdminAuth } from '../hooks/useSuperAdminAuth';
 import type { AdminCompany, AdminLojista } from '../types';
-import { money } from '../utils';
+import { money, MIN_NEW_PASSWORD_LENGTH } from '../utils';
 import { AdminSaasModule } from './AdminSaasModule';
 import { AdminSupportInbox } from './AdminSupportInbox';
 import { SupportCenter } from './SupportCenter';
@@ -286,15 +286,11 @@ function ChangePasswordSection({ auth }: { auth: ReturnType<typeof useSuperAdmin
       setError('As senhas não conferem.');
       return;
     }
-    if (newPassword.length < 6) {
-      setError('A nova senha deve ter ao menos 6 caracteres.');
-      return;
-    }
     setLoading(true);
-    const ok = await auth.changePassword(newPassword);
+    const { error } = await auth.changePassword(newPassword);
     setLoading(false);
-    if (!ok) {
-      setError('Não foi possível atualizar a senha do super admin.');
+    if (error) {
+      setError(error);
       return;
     }
     setSuccess(true);
@@ -320,7 +316,7 @@ function ChangePasswordSection({ auth }: { auth: ReturnType<typeof useSuperAdmin
               value={newPassword}
               onChange={(e) => { setNewPassword(e.target.value); setError(null); setSuccess(false); }}
               autoComplete="new-password"
-              minLength={6}
+              minLength={MIN_NEW_PASSWORD_LENGTH}
               required
             />
             <button type="button" className="password-toggle" onClick={() => setShowNew(!showNew)} aria-label={showNew ? 'Ocultar nova senha' : 'Mostrar nova senha'}>
@@ -336,7 +332,7 @@ function ChangePasswordSection({ auth }: { auth: ReturnType<typeof useSuperAdmin
               value={confirmPassword}
               onChange={(e) => { setConfirmPassword(e.target.value); setError(null); setSuccess(false); }}
               autoComplete="new-password"
-              minLength={6}
+              minLength={MIN_NEW_PASSWORD_LENGTH}
               required
             />
             <button type="button" className="password-toggle" onClick={() => setShowConfirm(!showConfirm)} aria-label={showConfirm ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}>

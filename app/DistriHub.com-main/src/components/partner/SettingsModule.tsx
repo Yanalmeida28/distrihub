@@ -11,7 +11,7 @@ import {
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import type { PartnerProfile } from '../../types';
 import { supabase } from '../../lib/supabase';
-import { money } from '../../utils';
+import { money, newPasswordError, passwordSaveError } from '../../utils';
 import { SaasBillingModule } from './SaasBillingModule';
 import type { useSaasSubscription } from '../../hooks/useSaasSubscription';
 import { planCatalog, planHighlights, planIds } from '../../lib/planCatalog';
@@ -89,7 +89,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
   async function handlePasswordChange(newPassword: string) {
     if (!supabase) return;
     const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(passwordSaveError(error));
   }
 
   async function handlePlanChange(plan: Plan) {
@@ -307,7 +307,8 @@ function PasswordModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (
 
   async function handleSubmit() {
     setError(null);
-    if (newPassword.length < 6) { setError('A senha deve ter no mínimo 6 caracteres.'); return; }
+    const invalidPassword = newPasswordError(newPassword);
+    if (invalidPassword) { setError(invalidPassword); return; }
     if (newPassword !== confirmPassword) { setError('As senhas não coincidem.'); return; }
     setLoading(true);
     try {

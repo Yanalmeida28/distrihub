@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Building2, Lock, Mail, Phone, Check, KeyRound } from 'lucide-react';
-import { formatCpf, formatCnpj, isValidCpf, isValidCnpj, normalizeDocument } from '../utils';
+import { formatCpf, formatCnpj, isValidCpf, isValidCnpj, normalizeDocument, MIN_NEW_PASSWORD_LENGTH, newPasswordError } from '../utils';
 
 type AuthScreenProps = {
   onBack: () => void;
@@ -110,8 +110,9 @@ export function AuthScreen({ onBack, onSignIn, onSignUp, onRequestPasswordReset,
 
   async function completeRecovery(e: React.FormEvent) {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      setError('A nova senha deve ter no mínimo 6 caracteres.');
+    const invalidPassword = newPasswordError(newPassword);
+    if (invalidPassword) {
+      setError(invalidPassword);
       return;
     }
     setLoading(true);
@@ -259,7 +260,8 @@ export function AuthScreen({ onBack, onSignIn, onSignUp, onRequestPasswordReset,
               className={inputClass}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              minLength={6}
+              minLength={mode === 'signup' ? MIN_NEW_PASSWORD_LENGTH : undefined}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               required
             />
           </label>
@@ -371,7 +373,8 @@ export function AuthScreen({ onBack, onSignIn, onSignUp, onRequestPasswordReset,
                     className={inputClass}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    minLength={6}
+                    minLength={MIN_NEW_PASSWORD_LENGTH}
+                    autoComplete="new-password"
                     required
                   />
                 </label>

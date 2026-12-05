@@ -127,7 +127,7 @@ test('signup with email confirmation makes no anonymous profile write; confirmat
   function Probe() { current = useAuth(); return null; }
   let renderer, result;
   await act(async () => { renderer = TestRenderer.create(React.createElement(Probe)); });
-  await act(async () => { result = await current.signUp({ email: 'owner@example.com', password: 'secret', businessName: ' Loja ', whatsapp: '5511999999999', document: '529.982.247-25', personType: 'PF' }); });
+  await act(async () => { result = await current.signUp({ email: 'owner@example.com', password: 'secret123', businessName: ' Loja ', whatsapp: '5511999999999', document: '529.982.247-25', personType: 'PF' }); });
   assert.equal(result.error, null); assert.equal(result.needsEmailConfirmation, true); assert.equal(writes, 0);
   assert.equal(signupArgs.options.data.business_name, 'Loja'); assert.equal(signupArgs.options.data.role, undefined);
   await act(async () => { listener('SIGNED_IN', { user }); });
@@ -155,10 +155,10 @@ test('signup with immediate session completes a profile without choosing roles o
   let renderer, result;
   await act(async () => { renderer = TestRenderer.create(React.createElement(Probe)); });
   for (const document of ['', '00000000000', '11222333000180']) {
-    await act(async () => { result = await current.signUp({ email: 'owner@example.com', password: 'secret', businessName: 'Loja', whatsapp: '5511999999999', document, personType: 'PJ' }); });
+    await act(async () => { result = await current.signUp({ email: 'owner@example.com', password: 'secret123', businessName: 'Loja', whatsapp: '5511999999999', document, personType: 'PJ' }); });
     assert.ok(result.error); assert.equal(writes, 0); assert.equal(user, undefined);
   }
-  await act(async () => { result = await current.signUp({ email: 'owner@example.com', password: 'secret', businessName: 'Loja', whatsapp: '5511999999999', document: '11.222.333/0001-81', personType: 'PJ' }); });
+  await act(async () => { result = await current.signUp({ email: 'owner@example.com', password: 'secret123', businessName: 'Loja', whatsapp: '5511999999999', document: '11.222.333/0001-81', personType: 'PJ' }); });
   assert.equal(result.error, null); assert.equal(result.needsEmailConfirmation, undefined); assert.equal(writes, 1);
   assert.equal(profile.document, '11222333000181');
   assert.equal(profile.subscription_plan, undefined); assert.equal(profile.role, undefined);
@@ -263,4 +263,37 @@ test('Super Admin refresh updates the pending summary and clears a recovered err
   assert.equal(calls, 2); assert.doesNotMatch(text(renderer), /Unavailable/);
   assert.deepEqual(renderer.root.findAllByType('strong').map(node => node.children[0]), ['3', '2']);
   await act(async () => renderer.unmount());
+});
+
+test('signup and recovery reject short passwords locally and explain a leaked password in Portuguese', async () => {
+ const weak = { code:'weak_password', message:'Password has been found in a data breach', reasons:['pwned'] };
+ let signups = 0;
+ let updates = 0;
+ const client = { auth: {
+  async getSession() { return { data:{session:null} }; },
+  onAuthStateChange() { return { data:{subscription:{unsubscribe(){}}} }; },
+  async signUp() { signups++; return { data:{user:null}, error:weak }; },
+  async updateUser() { updates++; return { error:weak }; },
+ } };
+ const { useAuth } = await load('hooks/useAuth.ts', {
+  '../utils':documentUtils, '../lib/supabase':{supabase:client,isSupabaseConfigured:true},
+ }, {window:{location:{origin:'https://app.example'}}});
+ let current, renderer;
+ function Probe() { current = useAuth(); return null; }
+ const company = {email:'owner@example.test',businessName:'Loja',whatsapp:'11999999999',document:'52998224725',personType:'PF'};
+ await act(async()=>{ renderer=TestRenderer.create(React.createElement(Probe)); });
+ try {
+  await act(async()=>{
+   assert.match((await current.signUp({...company,password:'curta'})).error, /8 caracteres/);
+   assert.match((await current.updatePassword('curta')).error, /8 caracteres/);
+  });
+  assert.equal(signups,0);
+  assert.equal(updates,0);
+  await act(async()=>{
+   assert.equal((await current.signUp({...company,password:'senha-exemplo'})).error, 'Essa senha apareceu em um vazamento. Escolha outra senha.');
+   assert.equal((await current.updatePassword('senha-exemplo')).error, 'Essa senha apareceu em um vazamento. Escolha outra senha.');
+  });
+  assert.equal(signups,1);
+  assert.equal(updates,1);
+ } finally { await act(async()=>renderer.unmount()); }
 });

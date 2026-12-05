@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { PartnerIdentity, PartnerProfile, PartnerSalesperson } from '../types';
-import { isValidCpf, isValidCnpj, normalizeDocument } from '../utils';
+import { isValidCpf, isValidCnpj, normalizeDocument, newPasswordError, passwordSaveError } from '../utils';
 
 type AuthState = {
   session: Session | null;
@@ -361,6 +361,9 @@ export function useAuth(): UseAuthReturn {
       return { error: 'Informe um CPF/CNPJ válido para o tipo de cadastro selecionado.' };
     }
 
+    const invalidPassword = newPasswordError(data.password);
+    if (invalidPassword) return { error: invalidPassword };
+
     signupInProgressRef.current = true;
     try {
       const { data: authData, error } = await supabase.auth.signUp({
@@ -373,7 +376,7 @@ export function useAuth(): UseAuthReturn {
         },
       });
 
-      if (error) return { error: error.message };
+      if (error) return { error: passwordSaveError(error) };
       if (!authData.user) return { error: 'Falha ao criar conta.' };
       if (!authData.session) return { error: null, needsEmailConfirmation: true };
 
@@ -441,8 +444,10 @@ export function useAuth(): UseAuthReturn {
 
   const updatePassword = useCallback(async (password: string): Promise<{ error: string | null }> => {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase não configurado.' };
+    const invalidPassword = newPasswordError(password);
+    if (invalidPassword) return { error: invalidPassword };
     const { error } = await supabase.auth.updateUser({ password });
-    return { error: error?.message ?? null };
+    return { error: error ? passwordSaveError(error) : null };
   }, []);
 
   return { ...state, signUp, signIn, signOut, requestPasswordReset, updatePassword, retrySession };

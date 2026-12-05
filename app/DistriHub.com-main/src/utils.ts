@@ -3,6 +3,22 @@ import { WHATSAPP_NUMBER } from './data';
 
 export const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
+export const MIN_NEW_PASSWORD_LENGTH = 8;
+
+export function newPasswordError(password: string): string | null {
+  return Array.from(password).length < MIN_NEW_PASSWORD_LENGTH
+    ? `Use pelo menos ${MIN_NEW_PASSWORD_LENGTH} caracteres na nova senha.`
+    : null;
+}
+
+export function passwordSaveError(error: { code?: string; message: string; reasons?: readonly string[] }): string {
+  if (error.code !== 'weak_password') return error.message;
+  if (error.reasons?.includes('pwned')) return 'Essa senha apareceu em um vazamento. Escolha outra senha.';
+  if (error.reasons?.includes('characters')) return 'Use uma senha com letras maiúsculas e minúsculas, números e símbolos.';
+  if (error.reasons?.includes('length')) return 'A senha é muito curta. Escolha uma senha mais longa.';
+  return 'Essa senha é fraca ou apareceu em um vazamento. Escolha outra senha.';
+}
+
 export function formatCivilDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
