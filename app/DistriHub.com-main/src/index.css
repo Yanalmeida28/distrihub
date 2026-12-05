@@ -486,7 +486,6 @@ select option:hover, select option:checked { background: var(--panel-theme-borde
 
 /* ===== Admin Module ===== */
 .admin-kpi-grid { grid-template-columns: repeat(4, 1fr); }
-.admin-kpi-card { display: flex; flex-direction: column; gap: 4px; }
 .admin-cashflow-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding: 12px 0; border-bottom: 1px solid var(--panel-theme-border, #1d3445); }
 .admin-cashflow-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; }
 .admin-cashflow-bars { display: flex; gap: 4px; align-items: flex-end; flex: 1; width: 100%; justify-content: center; }
@@ -691,17 +690,13 @@ select option:hover, select option:checked { background: var(--panel-theme-borde
 .super-admin-gate-error { color: #e3829b; font-size: 13px; text-align: center; }
 .super-admin-gate-actions { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
 .super-admin-forgot-link { display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; padding: 0; border: 0; background: transparent; color: var(--panel-theme-secondary, #adc2d6); font: 500 12px Manrope; cursor: pointer; transition: color .15s; }
-.super-admin-forgot-link:hover { color: var(--panel-theme-accent, #7bc8ff); }
 .super-admin-recovery-info { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid #2b6489; border-radius: 6px; background: rgba(59,155,237,.08); color: var(--panel-theme-accent, #7bc8ff); font-size: 13px; }
 .super-admin-recovery-success { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px 0; }
 .super-admin-recovery-success svg { color: #4ade80; }
 .super-admin-recovery-success h3 { font: 700 17px Manrope; color: var(--panel-theme-text, #eaf1f6); }
 .super-admin-recovery-success p { color: var(--panel-theme-secondary, #adc2d6); font-size: 13px; }
 .super-admin-change-success { display: flex; align-items: center; gap: 6px; color: #4ade80; font-size: 13px; }
-.password-input-wrap { position: relative; display: flex; align-items: center; }
-.password-input-wrap input { padding-right: 40px !important; }
 .password-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; border: 0; background: transparent; color: var(--panel-theme-secondary, #adc2d6); cursor: pointer; }
-.password-toggle:hover { color: #c1d1dc; }
 .rma-advance-btn.success { background: rgba(91,188,135,.15); border-color: var(--panel-theme-border, #29465f); color: #4ade80; }
 
 /* ===== Fiscal Emit Modal ===== */

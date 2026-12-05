@@ -15,7 +15,7 @@ import { SaleActionsMenu } from './SaleActionsMenu';
 import { printSale, type ReceiptDetails } from '../../lib/salePrint';
 import { directOrderEmailEnabled, sendOrderQuoteEmail } from '../../lib/orderEmail';
 import { saleShareUrl } from '../../lib/saleShare';
-import { shareOrderQuotePdf, downloadOrderQuotePdf, prepareOrderQuoteLogo } from '../../lib/orderQuotePdf';
+import type { prepareOrderQuoteShare } from '../../lib/orderQuotePdf';
 
 type Props = {
   catalogOrders?: ReactNode;
@@ -53,7 +53,6 @@ const payStatusLabels: Record<string, { label: string; color: string; tone: stri
 };
 
 export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditPrice, products, onUpdateItems, onUpdateCustomer, sales, customers, salespeople, currentRole, receiptDetails, onFinalizePreSale, onCancelSale, onDeleteSale, onPullToPdv, isActive = true }: Props) {
-  useEffect(() => { void prepareOrderQuoteLogo(receiptDetails?.settings?.logo_url); }, [receiptDetails?.settings?.logo_url]);
   const mounted = useRef(true);
   const active = useRef(isActive); active.current = isActive;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -127,23 +126,57 @@ export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditP
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const quoteInFlight = useRef(false);
   const [downloadingQuote, setDownloadingQuote] = useState(false);
-  async function handleDownloadQuote(sale: PartnerSale, share = false) {
+  const [preparedQuote, setPreparedQuote] = useState<{
+    id: string; snapshot: string; share: Awaited<ReturnType<typeof prepareOrderQuoteShare>>;
+  } | null>(null);
+  const quoteVersion = useRef(0);
+  useEffect(() => {
+    if (!isActive) { quoteVersion.current++; setPreparedQuote(null); }
+  }, [isActive]);
+
+  function quoteDetails(sale: PartnerSale) {
+    return { ...receiptDetails,
+      customer: customers.find(customer => customer.id === sale.customer_id),
+      salespersonName: salespeople.find(person => person.id === sale.salesperson_id)?.name };
+  }
+
+  async function handleDownloadQuote(sale: PartnerSale, prepareShare = false) {
     if (!canApply() || quoteInFlight.current) return;
+    const version = quoteVersion.current;
     quoteInFlight.current = true; setDownloadingQuote(true); setDocumentError(null); setShareNotice(null);
+    setPreparedQuote(null);
     try {
-      const details = { ...receiptDetails,
-        customer: customers.find(customer => customer.id === sale.customer_id),
-        salespersonName: salespeople.find(person => person.id === sale.salesperson_id)?.name };
-      if (share) {
-        const result = await shareOrderQuotePdf(sale, details);
-        if (canApply() && result !== 'cancelled') setShareNotice(result === 'shared' ? 'Orçamento encaminhado ao aplicativo escolhido.' : 'PDF baixado. Abra o arquivo e anexe ao WhatsApp ou e-mail do cliente.');
-        return;
+      const details = quoteDetails(sale);
+      const pdf = await import('../../lib/orderQuotePdf');
+      if (!canApply() || version !== quoteVersion.current) return;
+      if (prepareShare) {
+        const share = await pdf.prepareOrderQuoteShare(sale, details);
+        if (canApply() && version === quoteVersion.current) {
+          setPreparedQuote({ id: sale.id, snapshot: JSON.stringify([sale, details]), share });
+        }
+      } else {
+        await pdf.downloadOrderQuotePdf(sale, details);
+        if (canApply() && version === quoteVersion.current) setShareNotice('Download do orçamento iniciado. Você pode compartilhar o arquivo PDF com o cliente.');
       }
-      if (!canApply()) return;
-      await downloadOrderQuotePdf(sale, details);
-      if (canApply()) setShareNotice('Download do orçamento iniciado. Você pode compartilhar o arquivo PDF com o cliente.');
     } catch (error) {
-      if (canApply()) setDocumentError(error instanceof Error ? error.message : 'Não foi possível gerar o PDF do orçamento.');
+      if (canApply() && version === quoteVersion.current) setDocumentError(error instanceof Error ? error.message : 'Não foi possível gerar o PDF do orçamento.');
+    } finally { quoteInFlight.current = false; if (mounted.current) setDownloadingQuote(false); }
+  }
+
+  async function handlePreparedShare(sale: PartnerSale) {
+    if (!canApply() || quoteInFlight.current || preparedQuote?.id !== sale.id) return;
+    if (preparedQuote.snapshot !== JSON.stringify([sale, quoteDetails(sale)])) {
+      return handleDownloadQuote(sale, true);
+    }
+    quoteInFlight.current = true; setDownloadingQuote(true); setDocumentError(null); setShareNotice(null);
+    const version = quoteVersion.current;
+    try {
+      const result = await preparedQuote.share();
+      if (canApply() && version === quoteVersion.current && result !== 'cancelled') {
+        setShareNotice(result === 'shared' ? 'Orçamento encaminhado ao aplicativo escolhido.' : 'PDF baixado. Abra o arquivo e anexe ao WhatsApp ou e-mail do cliente.');
+      }
+    } catch (error) {
+      if (canApply() && version === quoteVersion.current) setDocumentError(error instanceof Error ? error.message : 'Não foi possível compartilhar o orçamento.');
     } finally { quoteInFlight.current = false; if (mounted.current) setDownloadingQuote(false); }
   }
 
@@ -350,6 +383,7 @@ export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditP
         </div>
       </div>
 
+      {downloadingQuote && <p role="status">Processando PDF do orçamento…</p>}
       {documentError && <p className="otp-error-msg" role="alert">{documentError}</p>}
       {shareNotice && <p role="status">{shareNotice}</p>}
       {notice && <p role="status">{notice}</p>}
@@ -491,6 +525,10 @@ export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditP
                           onEmail={() => { if (!sendingEmail) void handleShare(s, 'email'); }}
                           onCancel={() => requestCancel(s)}
                         />
+                        {preparedQuote?.id === s.id && (
+                          <button type="button" className="rma-advance-btn" disabled={downloadingQuote}
+                            onClick={() => { void handlePreparedShare(s); }}>Compartilhar PDF agora</button>
+                        )}
                       </div>
                     </td>
                   </tr>

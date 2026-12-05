@@ -7,7 +7,7 @@ type QuoteLogo = { data: string; width: number; height: number };
 const quoteLogos = new Map<string, QuoteLogo>();
 const pendingLogos = new Map<string, Promise<void>>();
 
-/** Preload the saved logo so native sharing can start directly from the click. */
+/** Load the saved logo before rendering the PDF. */
 export function prepareOrderQuoteLogo(url?: string | null): Promise<void> {
   if (!url || quoteLogos.has(url) || typeof Image === 'undefined') return Promise.resolve();
   const pending = pendingLogos.get(url);
@@ -154,24 +154,26 @@ export async function downloadOrderQuotePdf(sale: PrintableSale, details: Receip
   await pdf.save(filename, { returnPromise: true });
 }
 
-/** Invoke directly from the click: file sharing requires transient user activation. */
-export async function shareOrderQuotePdf(sale: PrintableSale, details: ReceiptDetails = {}): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  if (details.settings?.logo_url && !quoteLogos.has(details.settings.logo_url)) await prepareOrderQuoteLogo(details.settings.logo_url);
+/** Render before the final tap, so native sharing can use that tap's activation. */
+export async function prepareOrderQuoteShare(sale: PrintableSale, details: ReceiptDetails = {}) {
+  await prepareOrderQuoteLogo(details.settings?.logo_url);
   const { pdf, filename } = buildOrderQuotePdf(sale, details);
-  if (typeof navigator !== 'undefined' && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
-    const file = new File([pdf.output('blob')], filename, { type: 'application/pdf' });
-    let supported = false;
-    try { supported = navigator.canShare({ files: [file] }); } catch { /* Download remains available. */ }
-    if (supported) {
-      try {
-        await navigator.share({ files: [file], title: filename.replace(/\.pdf$/, '') });
-        return 'shared';
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
-        if (!(error instanceof Error) || !['NotAllowedError', 'NotSupportedError', 'SecurityError'].includes(error.name)) throw error;
+  const file = typeof File === 'undefined' ? null : new File([pdf.output('blob')], filename, { type: 'application/pdf' });
+  return async (): Promise<'shared' | 'downloaded' | 'cancelled'> => {
+    if (file && typeof navigator !== 'undefined' && navigator.share && navigator.canShare) {
+      let supported = false;
+      try { supported = navigator.canShare({ files: [file] }); } catch { /* Download remains available. */ }
+      if (supported) {
+        try {
+          await navigator.share({ files: [file], title: filename.replace(/\.pdf$/, '') });
+          return 'shared';
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
+          if (!(error instanceof Error) || !['NotAllowedError', 'NotSupportedError', 'SecurityError'].includes(error.name)) throw error;
+        }
       }
     }
-  }
-  await pdf.save(filename, { returnPromise: true });
-  return 'downloaded';
+    await pdf.save(filename, { returnPromise: true });
+    return 'downloaded';
+  };
 }

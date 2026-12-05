@@ -92,7 +92,9 @@ async function sharingHarness(navigator) {
 test('share attaches a real PDF immediately and does not download or finalize the order', async () => {
   let attached;
   const {api,saved} = await sharingHarness({canShare:({files})=>files[0].type === 'application/pdf',share:async data=>{attached=data.files[0];}});
-  const pending = api.shareOrderQuotePdf(sale);
+  const share = await api.prepareOrderQuoteShare(sale);
+  assert.equal(attached, undefined);
+  const pending = share();
   assert.equal(attached.name,'orcamento-000042.pdf');
   assert.equal(await pending,'shared');
   assert.equal(Buffer.from(await attached.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
@@ -101,11 +103,11 @@ test('share attaches a real PDF immediately and does not download or finalize th
 test('cancelled share never downloads or claims success', async () => {
   const error = new Error('cancelled');error.name='AbortError';
   const {api,saved} = await sharingHarness({canShare:()=>true,share:async()=>{throw error;}});
-  assert.equal(await api.shareOrderQuotePdf(sale),'cancelled');assert.deepEqual(saved,[]);
+  assert.equal(await (await api.prepareOrderQuoteShare(sale))(),'cancelled');assert.deepEqual(saved,[]);
 });
 test('unsupported or permission-blocked sharing downloads the same quote', async () => {
   const denied = new Error('blocked');denied.name='NotAllowedError';
   for(const navigator of [{},{canShare:()=>false,share:async()=>{throw Error('must not share');}},{canShare:()=>true,share:async()=>{throw denied;}}]) {
-    const {api,saved}=await sharingHarness(navigator);assert.equal(await api.shareOrderQuotePdf(sale),'downloaded');assert.deepEqual(saved,['orcamento-000042.pdf']);
+    const {api,saved}=await sharingHarness(navigator);assert.equal(await (await api.prepareOrderQuoteShare(sale))(),'downloaded');assert.deepEqual(saved,['orcamento-000042.pdf']);
   }
 });

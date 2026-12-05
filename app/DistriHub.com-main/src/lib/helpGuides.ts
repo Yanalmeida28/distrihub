@@ -108,6 +108,7 @@ export const helpGuides: HelpGuide[] = [
  {id:'pedidos',title:'Retomar pedidos e pré-vendas',summary:'Localize pré-vendas do PDV e consulte pedidos do catálogo público.',feature:'pedidos',module:'pedidos',steps:[
   'Em Pedidos em Aberto, confira a filial, busque pelo cliente ou use Filtros.',
   'Abra o pedido e confira cliente, itens, valor e situação do pagamento.',
+  'Para baixar o orçamento, use Baixar orçamento em PDF. Para compartilhar, selecione Enviar orçamento em PDF e depois toque em Compartilhar PDF agora na linha do pedido.',
   'Use Resgatar para PDV quando precisar continuar o atendimento no carrinho. Finalize depois de conferir os dados e o pagamento.',
   'Para solicitações da loja online, abra Pedidos do catálogo, quando disponível. Confirme o pedido com o cliente e registre a venda no PDV para cobrar e baixar o estoque.',
  ],note:'Pedidos e pré-vendas ficam em aberto até a conclusão da venda.'},

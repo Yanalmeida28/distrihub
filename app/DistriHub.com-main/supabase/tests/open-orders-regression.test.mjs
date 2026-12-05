@@ -11,6 +11,7 @@ const require=createRequire(import.meta.url);
 const compile=source=>ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020}}).outputText;
 const pdv={},filters={},editor={},mod={},mobileFilters={};
 vm.runInNewContext(compile(await readFile(new URL('../../src/components/partner/MobileFilters.tsx',import.meta.url),'utf8')),{exports:mobileFilters,require});
+let quoteImports=0; const prepared=[]; const sharedQuotes=[];
 let quoteCalls=[]; let quoteFailure=null; let quotePending=null;
 vm.runInNewContext(compile(await readFile(new URL('../../src/lib/pdv.ts',import.meta.url),'utf8')),{exports:pdv});
 vm.runInNewContext(compile(await readFile(new URL('../../src/lib/openOrderFilters.ts',import.meta.url),'utf8')),{exports:filters,Intl,Date,require:()=>businessTimeHelpers});
@@ -26,7 +27,13 @@ const load=name=>{
  if(name==='./SplitPaymentFields')return {SplitPaymentFields:()=>null};
  if(name==='./SalePriceInput')return {SalePriceInput:()=>null};
  if(name==='../../lib/salePrint'||name==='../../lib/saleShare')return {};
- if(name==='../../lib/orderQuotePdf')return {prepareOrderQuoteLogo:async()=>{},downloadOrderQuotePdf:async(...args)=>{quoteCalls.push(args);if(quotePending)await quotePending;if(quoteFailure)throw quoteFailure;}};
+ if(name==='../../lib/orderQuotePdf') {
+  quoteImports++;
+  return {
+   downloadOrderQuotePdf:async(...args)=>{quoteCalls.push(args);if(quotePending)await quotePending;if(quoteFailure)throw quoteFailure;},
+   prepareOrderQuoteShare:async order=>{prepared.push(order.total);return async()=>{sharedQuotes.push(order.total);return 'shared';};},
+  };
+ }
  return require(name);
 };
 vm.runInNewContext(compile(await readFile(new URL('../../src/components/partner/OpenOrderItemsEditor.tsx',import.meta.url),'utf8')),{exports:editor,require:load});
@@ -52,6 +59,25 @@ test('download duplicado é bloqueado e falha oferece nova tentativa sem mensage
  await act(async()=>{download();download();});assert.equal(quoteCalls.length,1);
  await act(async()=>release());assert.match(rendered(),/Falha ao gerar PDF/);assert.doesNotMatch(rendered(),/Download do orçamento iniciado/);
  assert.equal(typeof view.root.findByType('sale-actions').props.onDownloadQuote,'function');quoteFailure=null;quotePending=null;
+});
+
+test('PDF loads only on demand, and the final tap shares the latest prepared quote',async()=>{
+ const imports=quoteImports;
+ await mount();
+ assert.equal(quoteImports,imports);
+ await act(async()=>view.root.findByType('sale-actions').props.onShareQuote());
+ assert.equal(quoteImports,imports+1);
+ assert.deepEqual(prepared,[100]);
+ assert.deepEqual(sharedQuotes,[]);
+ await act(async()=>view.update(React.createElement(mod.OpenOrdersModule,{...base,sales:[{...sale,total:120}]})));
+ await act(async()=>button('Compartilhar PDF agora').props.onClick());
+ assert.deepEqual(prepared,[100,120]);
+ assert.deepEqual(sharedQuotes,[]);
+ await act(async()=>{
+  button('Compartilhar PDF agora').props.onClick();
+  assert.deepEqual(sharedQuotes,[120]);
+ });
+ assert.match(rendered(),/Orçamento encaminhado/);
 });
 
 test('business date filter includes all of the Sao Paulo day and excludes adjoining days independent of browser zone',()=>{
