@@ -177,3 +177,48 @@ test('authorized employee can manage categories and own-branch kits/modifiers bu
   await assert.rejects(db.query('INSERT INTO partner_categories(user_id,name) VALUES($1,$2)',[owner,'Bloqueada']),/row-level security/);
  } finally {await db.close();}
 });
+
+test('customer writes respect both branches for administrators using their own login or an operator PIN', async () => {
+ const db=await isolatedDatabase();
+ const readMigration=name=>readFile(new URL('../migrations/'+name,import.meta.url),'utf8');
+ const anotherCustomer='00000000-0000-0000-0000-000000000019';
+ const change=(id,fields={},operatorId=null,pin=null,context=branch)=>db.query(
+  'SELECT update_partner_customer_profile($1,$2::jsonb,$3,$4,$5) AS customer',
+  [id,JSON.stringify(fields),operatorId,pin,context]);
+ const legacyChange=(id,operatorId=null,pin=null,context=branch)=>db.query(
+  'SELECT execute_partner_customer_mutation($1,$2,$3,$4,$5,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,$6,$7,$8)',
+  [operatorId,pin,id,context,'Cliente legado','varejo',400,true]);
+ const login=id=>db.query("SELECT set_config('app.actor',$1,false)",[id]);
+ try {
+  await db.exec(`CREATE TABLE partner_profiles(id uuid PRIMARY KEY);
+   INSERT INTO partner_profiles VALUES('${owner}'),('${other}');
+   ALTER TABLE partner_salespeople ADD COLUMN pin_hash text;
+   UPDATE partner_salespeople SET role='administrador',pin_hash='1234';
+   CREATE FUNCTION verify_partner_salesperson_pin(text,text) RETURNS boolean LANGUAGE sql AS $$SELECT $1=$2$$;
+   INSERT INTO partner_customers(id,user_id,branch_id,name) VALUES('${anotherCustomer}','${owner}','${retail}','Cliente varejo');`);
+  await db.exec(await readMigration('20261016143832_fix_customer_profile_owner_operator.sql'));
+  const branchAccess=await readMigration('20261029204344_optional_operator_all_branches.sql');
+  await db.exec(branchAccess.split('CREATE OR REPLACE FUNCTION public.resolve_partner_pdv_operator(')[0]);
+  await db.exec(await readFile(new URL('./fixtures/customer_mutation_production.sql',import.meta.url),'utf8'));
+  await db.exec(await readMigration('20261009192448_fix_shared_customer_credit_updates.sql'));
+  await db.exec(await readMigration('20261016001415_fix_admin_customer_branch_context.sql'));
+  await db.exec(await readMigration('20261205060000_enforce_customer_mutation_branch_scope.sql'));
+
+  await login(employee);
+  assert.equal((await change(customer,{name:'Cliente atualizado'})).rows[0].customer.name,'Cliente atualizado');
+  await assert.rejects(change(anotherCustomer,{name:'Edição indevida'}),/outra empresa ou filial/);
+  await assert.rejects(change(customer,{branch_id:retail}),/Filial do cliente não autorizada/);
+  await assert.rejects(legacyChange(anotherCustomer),/filial do cliente/);
+
+  await login(owner);
+  await assert.rejects(change(anotherCustomer,{credit_limit:500},operator,'1234'),/outra empresa ou filial/);
+  await assert.rejects(legacyChange(anotherCustomer,operator,'1234'),/filial do cliente/);
+  assert.equal(Number((await change(anotherCustomer,{credit_limit:500},null,null,retail)).rows[0].customer.credit_limit),500);
+
+  await db.query('UPDATE partner_salespeople SET can_access_all_branches=true WHERE id=$1',[operator]);
+  await login(employee);
+  assert.equal((await change(customer,{branch_id:retail})).rows[0].customer.branch_id,retail);
+  await legacyChange(anotherCustomer,null,null,retail);
+  await assert.rejects(change(customer,{branch_id:foreignBranch},null,null,retail),/Filial do cliente não autorizada/);
+ } finally { await db.close(); }
+});

@@ -1263,4 +1263,41 @@ test('cash mode defaults to own drawer and only the owner can opt in to branch s
   assert.ok(ownerItems.some(row => row.id === newOwnerSale.id));
   assert.ok(ownerItems.some(row => row.id === fallbackSale.id));
   assert.equal((await sql("SELECT has_function_privilege('anon','public.read_partner_cash_report_items(uuid,uuid,text,uuid)','EXECUTE') AS allowed")).rows[0].allowed, false);
+
+  await db.exec(await read('../migrations/20261205053000_limit_shared_cash_session_fields.sql'));
+  const readReports = async (operatorId = null, pin = null) => Promise.all([
+    sql('SELECT read_partner_cash_register($1,$2,$3) AS report', [branch, operatorId, pin]),
+    sql('SELECT read_partner_cash_summary($1,$2,$3) AS report', [branch, operatorId, pin]),
+  ]).then(results => results.map(({ rows }) => rows[0].report));
+  const limitedFields = ['actor_key', 'branch_id', 'closed_at', 'history_complete', 'id', 'opened_at', 'operator_id', 'operator_name'].sort();
+
+  for (const report of await readReports()) {
+    assert.equal(report.sessions.find(row => row.id === newOwnerCash).history_complete, true);
+    assert.equal(Number(report.sessions.find(row => row.id === newOwnerCash).opening_amount), 0);
+  }
+  for (const report of await readReports(manager, '9876')) {
+    assert.equal(report.sessions.find(row => row.id === newOwnerCash).history_complete, true);
+    assert.equal(report.can_view_overview, false);
+  }
+
+  await login(employeeAuth);
+  for (const report of await readReports()) {
+    const partial = report.sessions.find(row => row.id === newOwnerCash);
+    assert.equal(partial.history_complete, false);
+    assert.deepEqual(Object.keys(partial).sort(), limitedFields);
+    assert.equal(report.sessions.find(row => row.id === employeeOwnCash).history_complete, true);
+    assert.equal(Number(report.sessions.find(row => row.id === employeeOwnCash).counted_amount), 100);
+    assert.ok(report.sales.some(row => row.id === fallbackSale.id));
+    assert.ok(!report.sales.some(row => row.id === newOwnerSale.id));
+  }
+
+  await login(owner);
+  await mutate('fechar', 199, { session: newOwnerCash, reason: 'Justificativa privada' });
+  await login(employeeAuth);
+  for (const report of await readReports()) {
+    const partial = report.sessions.find(row => row.id === newOwnerCash);
+    assert.ok(partial.closed_at);
+    assert.deepEqual(Object.keys(partial).sort(), limitedFields);
+    assert.ok(report.sales.some(row => row.id === fallbackSale.id));
+  }
 });

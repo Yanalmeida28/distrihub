@@ -169,7 +169,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const totals = selected?.closing_totals ?? cashTotals(selectedMovements);
   const today = cashBusinessDay(new Date(), timeZone);
   const dayTotal = cashDaySalesTotal(movements, sessions, branchId, selected?.actor_key ?? actorKey, today, timeZone);
-  const expected = selected ? Math.round((Number(selected.opening_amount) + (totals.dinheiro ?? 0)) * 100) / 100 : 0;
+  const expected = selected && selected.history_complete !== false ? Math.round((Number(selected.opening_amount) + (totals.dinheiro ?? 0)) * 100) / 100 : 0;
   const currentExpected = current ? Math.round((Number(current.opening_amount) +
     (cashTotals(movements.filter(movement => movement.session_id === current.id)).dinheiro ?? 0)) * 100) / 100 : 0;
   const normalizedCounted = counted.trim().replace(',', '.');

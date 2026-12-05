@@ -1,7 +1,6 @@
 import type { ImmediateSalePaymentMethod, PartnerSale } from '../types';
 import { adminBusinessDay, businessTimeZone } from './adminDashboard';
-export interface CashSession {
-  history_complete?: boolean;
+interface CashSessionIdentity {
   id: string;
   branch_id: string;
   operator_id: string | null;
@@ -9,6 +8,9 @@ export interface CashSession {
   operator_name: string;
   opened_at: string;
   closed_at: string | null;
+}
+
+interface CashSessionBalances {
   opening_amount: number;
   counted_amount: number | null;
   expected_amount: number | null;
@@ -16,6 +18,11 @@ export interface CashSession {
   closing_totals: Record<string, number> | null;
   notes: string | null;
 }
+
+export type FullCashSession = CashSessionIdentity & CashSessionBalances & { history_complete?: true };
+export type CashSession = FullCashSession | (CashSessionIdentity & { history_complete: false } & {
+  [Field in keyof CashSessionBalances]?: never;
+});
 
 export interface CashRequest {
   id: string;
@@ -97,7 +104,7 @@ export function cashDaySalesTotal(movements: CashMovement[], sessions: CashSessi
 }
 
 export function printCashReport(
-  session: CashSession,
+  session: FullCashSession,
   movements: CashMovement[],
   branchName: string,
   timeZone?: string,
