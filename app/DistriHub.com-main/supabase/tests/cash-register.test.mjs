@@ -1300,4 +1300,91 @@ test('cash mode defaults to own drawer and only the owner can opt in to branch s
     assert.deepEqual(Object.keys(partial).sort(), limitedFields);
     assert.ok(report.sales.some(row => row.id === fallbackSale.id));
   }
+
+  await db.exec(await read('../migrations/20261205180000_paginate_cash_history.sql'));
+  const page = async (offset, actor = null) => (await sql(
+    "SELECT read_partner_cash_history_page($1,NULL,NULL,'fechados',$2,$3) AS report", [branch, actor, offset])).rows[0].report;
+  const detail = async id => (await sql('SELECT read_partner_cash_history_report($1,NULL,NULL,$2) AS report',
+    [branch,id])).rows[0].report;
+  const operational = async () => (await sql(
+    "SELECT read_partner_cash_summary($1,NULL,NULL,now()-interval '12 hours',now()+interval '12 hours') AS report",
+    [branch])).rows[0].report;
+  const employeeDetail = await detail(newOwnerCash);
+  assert.equal(employeeDetail.session.history_complete,false);
+  assert.ok(employeeDetail.sales.some(row=>row.id===fallbackSale.id));
+  assert.ok(employeeDetail.sales.every(row=>row.id!==newOwnerSale.id));
+  assert.ok((await detail(ownerCash)).sales.every(row=>row.id!==ownerSale.id));
+  assert.equal(Object.hasOwn((await operational()).day_totals,owner),false);
+
+  await login(owner);
+  await sql(`INSERT INTO partner_cash_sessions(user_id,branch_id,actor_key,operator_name,opened_at,closed_at,opening_amount,counted_amount,expected_amount,difference,closing_totals,open_request_id)
+    SELECT $1,$2,$1,'Proprietário',now()-interval '2 days',now()-interval '1 day',0,0,0,0,'{}'::jsonb,gen_random_uuid() FROM generate_series(1,26)`,[owner,branch]);
+  const first=await page(0), second=await page(25), onlyEmployee=await page(0,employee);
+  assert.equal(first.sessions.length,25);
+  assert.ok(second.sessions.length>0);
+  assert.equal(first.total,second.total);
+  assert.ok(!second.sessions.some(row=>first.sessions.some(previous=>previous.id===row.id)));
+  assert.ok(onlyEmployee.sessions.length>0 && onlyEmployee.sessions.every(row=>row.actor_key===employee));
+  const workspace=await operational();
+  assert.equal(workspace.history_paged,true);
+  assert.equal(workspace.closed_count,first.total);
+  assert.ok(workspace.sessions.every(row=>!row.closed_at));
+  assert.ok(!workspace.movements.some(row=>row.session_id===newOwnerCash));
+  const unrelated=first.sessions.find(row=>row.actor_key===owner && row.id!==newOwnerCash && row.id!==ownerCash);
+  assert.ok(unrelated);
+  await login(employeeAuth);
+  await assert.rejects(detail(unrelated.id),/indisponível/);
+  await login(owner);
+  const ownerReport=await detail(newOwnerCash);
+  assert.equal(ownerReport.session.history_complete,true);
+  assert.ok(ownerReport.sales.some(row=>row.id===newOwnerSale.id));
+  const legacyHistory=(await sql('SELECT read_partner_cash_summary($1) AS report',[branch])).rows[0].report;
+  const expectedDayTotal=legacyHistory.movements.filter(m=>m.kind==='venda').reduce((sum,m)=>sum+Number(m.amount),0);
+  assert.equal(Object.values(workspace.day_totals).reduce((sum,value)=>sum+value,0),expectedDayTotal);
+  assert.equal((await sql("SELECT has_function_privilege('anon','public.read_partner_cash_history_page(uuid,uuid,text,text,uuid,integer)','EXECUTE') AS allowed")).rows[0].allowed,false);
+
+  await sql('UPDATE partner_products SET stock=10 WHERE id=$1', [product]);
+  const dayTotals = async () => (await operational()).day_totals;
+  const beforeOwn = await dayTotals();
+  const terminalA = await mutate('abrir', 20);
+  const ownCashSale = await sale();
+  await login(employeeAuth);
+  const terminalB = await mutate('abrir', 10);
+  const ownPixSale = await sale({method:'pix'});
+  await mutate('fechar', 10, {session:terminalB});
+  await assert.rejects(sale(), /Abra o caixa/);
+  await login(owner);
+  assert.deepEqual((await detail(terminalA)).sales.map(row => row.id), [ownCashSale.id]);
+  assert.deepEqual((await detail(terminalB)).sales.map(row => row.id), [ownPixSale.id]);
+  assert.equal((await detail(terminalB)).session.difference, 0);
+  assert.deepEqual(await dayTotals(), {...beforeOwn, [owner]:beforeOwn[owner]+100, [employee]:beforeOwn[employee]+100});
+  assert.equal(await configureShared(true, 'owner-password'), true);
+
+  // The operator on terminal B shares A's drawer and retains their identity on each payment.
+  const beforeShared = await dayTotals();
+  await login(employeeAuth);
+  const sharedSplitSale = await splitSale();
+  await login(owner);
+  const sharedPayments = (await detail(terminalA)).movements.filter(row => row.sale_id === sharedSplitSale.id);
+  assert.deepEqual(Object.fromEntries(sharedPayments.map(row => [row.payment_method, Number(row.amount)])), {dinheiro:50, pix:65});
+  assert.ok(sharedPayments.every(row => row.performed_by === employee));
+  await mutate('fechar', 170, {session:terminalA});
+  assert.equal((await detail(terminalA)).session.difference, 0);
+  await login(employeeAuth);
+  await assert.rejects(sale(), /Abra o caixa/);
+
+  await login(owner);
+  const refundCash = await mutate('abrir', 20);
+  const refundRequest = randomUUID();
+  const refund = () => sql('SELECT record_partner_cash_refund($1,NULL,NULL,$2,$3,20,$4,NULL,NULL,$5,$6)',
+    [branch, refundCash, sharedSplitSale.id, 'Devolução parcial', refundRequest, 'dinheiro']);
+  await refund();
+  await refund();
+  assert.equal((await detail(refundCash)).movements.filter(row => row.kind === 'devolucao').length, 1);
+  await mutate('fechar', 0, {session:refundCash});
+  assert.equal((await detail(refundCash)).session.difference, 0);
+  const afterShared = await dayTotals();
+  assert.deepEqual(afterShared, {...beforeShared, [owner]:beforeShared[owner]+95});
+  const sumDay = totals => Object.values(totals).reduce((sum, value) => sum + value, 0);
+  assert.equal(sumDay(afterShared)-sumDay(beforeOwn), 295);
 });

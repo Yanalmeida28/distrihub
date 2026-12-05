@@ -247,7 +247,7 @@ test('device list stops polling after authorization failure and can recover on m
  let calls = 0;
  const {load, timers} = harness({rpc: async () => {
   calls++;
-  return denied ? {data:null, status:401, error:{message:'JWT expired'}} : {data:[], status:200, error:null};
+  return denied ? {data:null, status:401, error:{message:'Invalid JWT'}} : {data:[], status:200, error:null};
  }});
  const {DeviceSessions} = load('components/partner/DeviceSessions.tsx');
  let renderer;

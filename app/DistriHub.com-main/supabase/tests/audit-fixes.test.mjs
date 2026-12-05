@@ -265,6 +265,47 @@ test('Super Admin refresh updates the pending summary and clears a recovered err
   await act(async () => renderer.unmount());
 });
 
+test('device list refreshes an expired session once and stops polling on access rejection', async () => {
+  const expired = { status: 401, error: { message: 'JWT expired' } };
+  const allowed = { status: 200, error: null, data: [{ id: 'device-1', name: 'Terminal B', last_seen: new Date().toISOString() }] };
+  const forbidden = { status: 403, error: { code: '42501', message: 'Acesso negado' } };
+  const responses = [expired, allowed, forbidden, expired, expired];
+  let reads = 0;
+  let refreshes = 0;
+  let tick;
+  const client = {
+    async rpc(name) {
+      assert.equal(name, 'list_saas_device_sessions');
+      reads++;
+      return responses.shift();
+    },
+    auth: { async refreshSession() { refreshes++; return { data: { session: {} }, error: null }; } },
+  };
+  const { DeviceSessions } = await load('components/partner/DeviceSessions.tsx', { '../../lib/supabase': { supabase: client } }, {
+    document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
+    window: { setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
+  });
+  let renderer;
+  await act(async () => { renderer = TestRenderer.create(React.createElement(DeviceSessions, { companyId: 'owner' })); });
+  try {
+    assert.equal(reads, 2);
+    assert.equal(refreshes, 1);
+    assert.match(text(renderer), /Terminal B/);
+    await act(async () => tick());
+    assert.match(text(renderer), /não tem acesso/);
+    await act(async () => tick());
+    assert.equal(reads, 3);
+    assert.equal(refreshes, 1);
+    await act(async () => button(renderer, 'rma-advance-btn').props.onClick());
+    assert.match(text(renderer), /não tem acesso/);
+    await act(async () => tick());
+    assert.equal(reads, 5);
+    assert.equal(refreshes, 2);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
 test('signup and recovery reject short passwords locally and explain a leaked password in Portuguese', async () => {
  const weak = { code:'weak_password', message:'Password has been found in a data breach', reasons:['pwned'] };
  let signups = 0;

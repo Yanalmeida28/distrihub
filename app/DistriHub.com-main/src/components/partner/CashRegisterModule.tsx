@@ -1,11 +1,12 @@
-import { businessTimeZone } from '../../lib/adminDashboard';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { businessTimeZone, getAdminPeriodRange } from '../../lib/adminDashboard';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Wallet, Printer, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { isDefinitiveSaleRejection, pdvErrorMessage } from '../../lib/pdv';
 import { CashRequestStore, cashAmount, cashBusinessDay, cashDaySalesTotal, cashPaymentLabels, cashTotals, printCashReport, type CashMovement, type CashRequest, type CashSession } from '../../lib/cashRegister';
 import { money } from '../../utils';
 import { CashOverview } from './CashOverview';
+import { useCashHistoryPage, type CashHistorySummary, type ReadCashHistory } from '../../hooks/useCashHistoryPage';
 import { PartnerReadFlight } from '../../lib/partnerSync';
 import type { PartnerSale, PartnerSalesperson } from '../../types';
 
@@ -23,6 +24,9 @@ type Props = {
   onManageSession?: (session: CashSession | null) => void;
   onGoToPdv?: () => void;
 };
+
+type CashDetail = { session: CashSession; movements: CashMovement[]; sales: PartnerSale[] };
+type RefundData = Pick<CashDetail, 'movements' | 'sales'> & { sessions: CashSession[] };
 
 export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, sales, operatorId, operatorPin, salespeople, isActive = true, managedSessionId = null, onManageSession, onGoToPdv }: Props) {
   const [sessions, setSessions] = useState<CashSession[]>([]);
@@ -51,8 +55,16 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const [sharedCheckout, setSharedCheckout] = useState(false);
   const [canViewOverview, setCanViewOverview] = useState(false);
   const [cashSales, setCashSales] = useState<PartnerSale[]>([]);
+  const [history, setHistory] = useState<CashHistorySummary | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+  const [closedPage, setClosedPage] = useState(0);
+  const [historySelection, setHistorySelection] = useState<CashSession | null>(null);
+  const [refundData, setRefundData] = useState<RefundData | null>(null);
+  const [refundReading, setRefundReading] = useState(false);
+  const [refundReadError, setRefundReadError] = useState('');
+  const refundReadId = useRef(0);
   const [loadReportItems, setLoadReportItems] = useState(false);
-  const [reportItems, setReportItems] = useState<{ key: string; movements: CashMovement[]; rows: Map<string, PartnerSale['items']> } | null>(null);
+  const [reportItems, setReportItems] = useState<{ key: string; movements: CashMovement[]; rows: Map<string, PartnerSale['items']>; detail?: CashDetail } | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportRetry, setReportRetry] = useState(0);
   const inFlight = useRef(false);
@@ -67,13 +79,18 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   const refresh = useCallback(async (reusePending = false) => {
     if (!supabase) throw new Error('Conecte-se para usar o controle de caixa.');
     const request = ++generation.current;
+    const now = new Date();
     const { data, error, hasSeparateItems } = await reads.current.run(JSON.stringify([scopeKey, branchId, operatorId, operatorPin]), async signal => {
       const args = { p_branch_id: branchId, p_salesperson_id: operatorId, p_pin: operatorPin };
-      const rpc = (name: string) => {
-        const query = supabase!.rpc(name, args);
+      const rpc = (name: string, params: Record<string, unknown> = args) => {
+        const query = supabase!.rpc(name, params);
         return typeof query.abortSignal === 'function' ? query.abortSignal(signal) : query;
       };
-      const summary = await rpc('read_partner_cash_summary');
+      const { start, end } = getAdminPeriodRange('hoje', undefined, undefined, now, timeZone);
+      let summary = await rpc('read_partner_cash_summary', { ...args, p_day_start: start.toISOString(), p_day_end: end.toISOString() });
+      if (summary.error?.code === 'PGRST202' || summary.error?.code === '42883') {
+        summary = await rpc('read_partner_cash_summary');
+      }
       if (summary.error?.code === 'PGRST202' || summary.error?.code === '42883') {
         return { ...await rpc('read_partner_cash_register'), hasSeparateItems: false };
       }
@@ -81,6 +98,9 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     }, reusePending);
     if (error) throw error;
     if (!data || typeof data.actor_key !== 'string' || !Array.isArray(data.sessions) || !Array.isArray(data.movements)) throw new Error('Não foi possível conferir os dados do Caixa. Atualize antes de operar.');
+    if (data.history_paged === true && (!data.day_totals || !data.operators || !Number.isSafeInteger(data.closed_count))) {
+      throw new Error('Não foi possível confirmar os totais do Caixa.');
+    }
     if (request === generation.current) {
       hasSnapshot.current = true;
       setSessions(data.sessions ?? []);
@@ -91,13 +111,18 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
       setCanViewOverview(data.can_view_overview === true);
       setCashSales(data.sales ?? []);
       setLoadReportItems(hasSeparateItems);
+      setHistory(data.history_paged === true ? {
+        day: cashBusinessDay(now, timeZone), day_totals: data.day_totals, closed_count: data.closed_count, operators: data.operators,
+      } : null);
     }
-  }, [branchId, operatorId, operatorPin, scopeKey]);
+  }, [branchId, operatorId, operatorPin, scopeKey, timeZone]);
 
   useEffect(() => {
     hasSnapshot.current = false;
     setLoading(true); setError(null); setNotice(null); setSessions([]); setMovements([]);
     setActorKey(''); setCanManage(false); setSharedCheckout(false); setCanViewOverview(false); setCashSales([]); setLoadReportItems(false); setReportItems(null); setReportError(null);
+    setHistory(null); setShowClosed(false); setClosedPage(0); setHistorySelection(null);
+    refundReadId.current++; setRefundData(null); setRefundReading(false); setRefundReadError('');
     setSelectedId(''); setExpandedSale(null); setSupervisorPin(''); setCounted(''); setNotes('');
     setOpening('0'); setAmount(''); setKind('sangria'); setReason(''); setSupervisorId('');
     setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
@@ -106,6 +131,15 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     catch (e) { setError(pdvErrorMessage(e)); setLoading(false); return; }
     return invalidateReads;
   }, [branchId, operatorId, operatorPin, scopeKey, invalidateReads]);
+
+  const salesRevision = useMemo(() => {
+    if (!isActive) return '';
+    const branchSales = sales.filter(sale => sale.branch_id === branchId || !sale.branch_id);
+    branchSales.sort((first, second) => first.id.localeCompare(second.id));
+    return JSON.stringify(branchSales.map(sale => [sale.id, sale.status, sale.payment_status, sale.total,
+      sale.cash_session_id, sale.payment_method, sale.payment_splits?.map(({ method, amount }) => [method, amount]),
+      sale.freight_fee, sale.updated_at]));
+  }, [sales, branchId, isActive]);
 
   useEffect(() => {
     if (!isActive || !branchId) { invalidateReads(); setLoading(false); return; }
@@ -119,7 +153,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     const visible = () => { if (document.visibilityState === 'visible') sync(); };
     const focused = () => sync();
     const changed = () => sync(false);
-    sync();
+    sync(false);
     window.addEventListener('focus', focused);
     window.addEventListener('distrihub:cash-changed', changed);
     document.addEventListener('visibilitychange', visible);
@@ -128,7 +162,25 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
       window.removeEventListener('focus', focused); window.removeEventListener('distrihub:cash-changed', changed);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [refresh, isActive, branchId, sales, invalidateReads]);
+  }, [refresh, isActive, branchId, salesRevision, invalidateReads]);
+
+  const readHistory = useCallback<ReadCashHistory>(async (status, actor, offset, signal) => {
+    if (!supabase) throw Error('Serviço de caixa indisponível.');
+    const query = supabase.rpc('read_partner_cash_history_page', {
+      p_branch_id: branchId, p_salesperson_id: operatorId, p_pin: operatorPin,
+      p_status: status, p_actor: actor, p_offset: offset,
+    });
+    const { data, error } = await (typeof query.abortSignal === 'function' ? query.abortSignal(signal) : query);
+    if (error || !Array.isArray(data?.sessions) || !Number.isSafeInteger(data?.total)) throw Error('Histórico indisponível.');
+    return data;
+  }, [branchId, operatorId, operatorPin]);
+  const closedHistory = useCashHistoryPage(history && showClosed && isActive ? readHistory : undefined,
+    'fechados', null, closedPage, history);
+  const closedSessions = closedHistory.data?.sessions ?? [];
+  const closedPageCount = Math.max(1, Math.ceil((closedHistory.data?.total ?? 0) / 25));
+  useEffect(() => {
+    if (closedHistory.data && closedPage >= closedPageCount) setClosedPage(closedPageCount - 1);
+  }, [closedHistory.data, closedPage, closedPageCount]);
 
   const ownCurrent = sessions.find(s => !s.closed_at && s.actor_key === actorKey);
   const current = managedSessionId
@@ -136,11 +188,13 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     : ownCurrent;
   const supervised = Boolean(current && current.actor_key !== actorKey);
   const otherOpenSessions = sessions.filter(s => !s.closed_at && s.actor_key !== actorKey);
-  const selected = sessions.find(s => s.id === selectedId) ?? current ?? sessions[0];
+  const selected = sessions.find(s => s.id === selectedId) ?? (history && historySelection?.id === selectedId ? historySelection : null)
+    ?? current ?? sessions[0];
+  const paged = history !== null;
   const reportSessionId = selected?.id;
   const reportKey = JSON.stringify([scopeKey, branchId, operatorId, reportSessionId]);
   const hasSaleMovements = movements.some(m => m.session_id === reportSessionId && m.kind === 'venda');
-  const needsReportItems = Boolean(loadReportItems && reportSessionId && hasSaleMovements);
+  const needsReportItems = Boolean(reportSessionId && (paged || (loadReportItems && hasSaleMovements)));
   const selectedReport = reportItems?.key === reportKey && reportItems.movements === movements ? reportItems : null;
 
   useEffect(() => {
@@ -151,25 +205,34 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     setReportError(null);
     async function load() {
       try {
-        const query = supabase!.rpc('read_partner_cash_report_items', {
+        const query = supabase!.rpc(paged ? 'read_partner_cash_history_report' : 'read_partner_cash_report_items', {
           p_branch_id: branchId, p_salesperson_id: operatorId, p_pin: operatorPin, p_cash_session_id: reportSessionId,
         });
         const { data, error } = await (typeof query.abortSignal === 'function' ? query.abortSignal(controller.signal) : query);
-        if (error || !Array.isArray(data)) throw Error('Não foi possível carregar os produtos deste caixa.');
-        if (active) setReportItems({ key: reportKey, movements, rows: new Map(data.map(row => [row.id, row.items])) });
+        if (error) throw error;
+        if (paged) {
+          if (data?.session?.id !== reportSessionId || data?.session?.branch_id !== branchId ||
+            !Array.isArray(data?.movements) || !Array.isArray(data?.sales)) throw Error();
+          if (active) setReportItems({ key: reportKey, movements, rows: new Map(), detail: data });
+        } else {
+          if (!Array.isArray(data)) throw Error();
+          if (active) setReportItems({ key: reportKey, movements, rows: new Map(data.map(row => [row.id, row.items])) });
+        }
       } catch {
-        if (active) setReportError('Não foi possível carregar os produtos deste caixa.');
+        if (active) setReportError(paged ? 'Não foi possível carregar o relatório deste caixa.' : 'Não foi possível carregar os produtos deste caixa.');
       }
     }
     void load();
     return () => { active = false; controller.abort(); };
-  }, [isActive, needsReportItems, branchId, operatorId, operatorPin, reportSessionId, reportKey, movements, reportRetry]);
+  }, [isActive, needsReportItems, branchId, operatorId, operatorPin, reportSessionId, reportKey, movements, reportRetry, paged]);
 
-  const selectedMovements = movements.filter(m => m.session_id === selected?.id);
-  const totals = selected?.closing_totals ?? cashTotals(selectedMovements);
-  const today = cashBusinessDay(new Date(), timeZone);
-  const dayTotal = cashDaySalesTotal(movements, sessions, branchId, selected?.actor_key ?? actorKey, today, timeZone);
-  const expected = selected && selected.history_complete !== false ? Math.round((Number(selected.opening_amount) + (totals.dinheiro ?? 0)) * 100) / 100 : 0;
+  const reportSession = selectedReport?.detail?.session ?? selected;
+  const selectedMovements = selectedReport?.detail?.movements ?? movements.filter(m => m.session_id === selected?.id);
+  const totals = reportSession?.closing_totals ?? cashTotals(selectedMovements);
+  const today = history?.day ?? cashBusinessDay(new Date(), timeZone);
+  const dayTotal = history ? Number(history.day_totals[selected?.actor_key ?? actorKey] ?? 0)
+    : cashDaySalesTotal(movements, sessions, branchId, selected?.actor_key ?? actorKey, today, timeZone);
+  const expected = reportSession && reportSession.history_complete !== false ? Math.round((Number(reportSession.opening_amount) + (totals.dinheiro ?? 0)) * 100) / 100 : 0;
   const currentExpected = current ? Math.round((Number(current.opening_amount) +
     (cashTotals(movements.filter(movement => movement.session_id === current.id)).dinheiro ?? 0)) * 100) / 100 : 0;
   const normalizedCounted = counted.trim().replace(',', '.');
@@ -180,25 +243,44 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     (pending.action === 'fechar' && (pending.sessionId !== current?.id || pending.amount !== currentExpected))
   );
   const managers = salespeople.filter(p => p.is_active && ['administrador', 'gerente'].includes(p.role));
-  const originalSaleMovements = movements.filter(movement => movement.kind === 'venda');
+  const refundMovements = history ? refundData?.movements ?? [] : movements;
+  const refundSessions = history ? refundData?.sessions ?? [] : sessions;
+  const originalSaleMovements = refundMovements.filter(movement => movement.kind === 'venda');
   const eligiblePayments = (saleId: string) => originalSaleMovements.filter(original =>
     original.sale_id === saleId && ['dinheiro', 'pix', 'cartao', 'cartao_credito', 'cartao_debito'].includes(original.payment_method) &&
-    sessions.some(session => session.id === original.session_id && session.closed_at));
-  const paymentRemaining = (original: CashMovement) => Math.round((Number(original.amount) - movements
+    refundSessions.some(session => session.id === original.session_id && session.closed_at));
+  const paymentRemaining = (original: CashMovement) => Math.round((Number(original.amount) - refundMovements
     .filter(movement => movement.sale_id === original.sale_id && movement.payment_method === original.payment_method && ['devolucao', 'estorno'].includes(movement.kind))
     .reduce((sum, movement) => sum + Number(movement.amount), 0)) * 100) / 100;
   const allSales = [...cashSales, ...sales.filter(sale => !cashSales.some(saved => saved.id === sale.id))];
-  const selectedSales = allSales.flatMap(sale => {
+  const selectedSales = (selectedReport?.detail?.sales ?? allSales).flatMap(sale => {
     const movement = selectedMovements.find(movement => movement.sale_id === sale.id && movement.kind === 'venda');
     return movement && (!sale.branch_id || sale.branch_id === selected?.branch_id) ? [{ sale, movement }] : [];
   });
 
-  const refundableSales = allSales.filter(sale => sale.branch_id === branchId && sale.status === 'concluida' &&
+  const refundableSales = (history ? refundData?.sales ?? [] : allSales).filter(sale => sale.branch_id === branchId && sale.status === 'concluida' &&
     eligiblePayments(sale.id).some(original => paymentRemaining(original) > 0));
   const selectedRefundSale = refundableSales.find(sale => sale.id === refundSaleId);
   const refundPayments = selectedRefundSale ? eligiblePayments(selectedRefundSale.id).filter(original => paymentRemaining(original) > 0) : [];
   const refundOriginal = refundPayments.find(original => original.payment_method === refundMethod) ?? refundPayments[0];
   const refundRemaining = refundOriginal ? paymentRemaining(refundOriginal) : 0;
+
+  async function loadRefundData() {
+    if (!supabase || refundReading) return;
+    const request = ++refundReadId.current;
+    setRefundReading(true); setRefundReadError('');
+    try {
+      const { data, error } = await supabase.rpc('read_partner_cash_summary', {
+        p_branch_id: branchId, p_salesperson_id: operatorId, p_pin: operatorPin,
+      });
+      if (error || !Array.isArray(data?.movements) || !Array.isArray(data?.sessions) || !Array.isArray(data?.sales)) throw Error();
+      if (request === refundReadId.current) setRefundData(data);
+    } catch {
+      if (request === refundReadId.current) setRefundReadError('Não foi possível consultar as vendas para devolução.');
+    } finally {
+      if (request === refundReadId.current) setRefundReading(false);
+    }
+  }
 
   async function mutate(action: 'abrir' | 'movimentar' | 'fechar' | 'devolver', recovery = false) {
     if (!supabase || inFlight.current) return;
@@ -275,10 +357,10 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
       setPending(null);
       setNotice(request.action === 'abrir' ? 'Caixa aberto.' : request.action === 'fechar' ? 'Caixa fechado. O relatório está no histórico.' : request.action === 'devolver' ? 'Devolução financeira registrada nesta sessão.' : 'Movimentação registrada.');
       setAmount(''); setReason(''); setCounted(''); setNotes(''); setSupervisorPin(''); setSelectedId('');
-      if (request.action === 'devolver') { setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason(''); }
+      if (request.action === 'devolver') { setRefundData(null); setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason(''); }
       if (request.action === 'fechar' && request.supervised) onManageSession?.(null);
       window.dispatchEvent(new Event('distrihub:cash-changed'));
-      try { await refresh(); } catch (e) { if (stillCurrent()) setError('Operação confirmada, mas a atualização falhou. Clique em Atualizar. ' + pdvErrorMessage(e)); }
+      try { await refresh(true); } catch (e) { if (stillCurrent()) setError('Operação confirmada, mas a atualização falhou. Clique em Atualizar. ' + pdvErrorMessage(e)); }
     } catch (e) { if (stillCurrent()) setError(pdvErrorMessage(e)); }
     finally { inFlight.current = false; setBusy(false); }
   }
@@ -303,7 +385,8 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     {error && <p className="otp-error-msg" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {canManage && canViewOverview && hasSnapshot.current && !error && <CashOverview timeZone={timeZone} key={branchId} branchId={branchId} branchName={branchName} sessions={sessions} movements={movements}
-      onViewReport={id => { setSelectedId(id); reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
+      history={history} readHistory={readHistory} isActive={isActive}
+      onViewReport={(id, session) => { setHistorySelection(session); setSelectedId(id); reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
     {canManage && onManageSession && <section className="cash-card">
       <label>Caixa para operar<select aria-label="Caixa para operar" value={managedSessionId ?? ''} disabled={busy || loading || Boolean(pending)} onChange={e => {
         const session = sessions.find(item => item.id === e.target.value && !item.closed_at) ?? null;
@@ -341,6 +424,13 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         <form onSubmit={e => { e.preventDefault(); void mutate('devolver'); }}>
           <h4>Registrar devolução financeira</h4>
           <p>A devolução fica vinculada à venda original e à sessão aberta. O caixa já fechado permanece imutável. Vendas faturadas e devoluções de estoque precisam do fluxo correspondente.</p>
+          {history && <>
+            <button type="button" className="rma-advance-btn" onClick={() => void loadRefundData()} disabled={refundReading}>
+              {refundReading ? 'Consultando vendas…' : refundData ? 'Atualizar vendas para devolução' : 'Consultar vendas para devolução'}
+            </button>
+            {refundReadError && <p role="alert">{refundReadError}</p>}
+          </>}
+          {(!history || refundData) && <>
           <div className="cash-fields">
             <label>Venda<select value={refundSaleId} onChange={e => { setRefundSaleId(e.target.value); setRefundMethod(''); setRefundAmount(''); }} required disabled={busy}>
               <option value="">Selecione uma venda elegível</option>
@@ -360,6 +450,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
           </div>
           {authorization()}
           <button className="module-submit-btn" disabled={busy || !selectedRefundSale || !refundAmount || !refundReason.trim()}>Registrar devolução</button>
+          </>}
         </form>
         <form onSubmit={e => { e.preventDefault(); void mutate('fechar'); }}>
           <h4>Fechar caixa</h4><p>Dinheiro esperado: <strong>{money.format(currentExpected)}</strong></p>
@@ -370,12 +461,33 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         </form>
         </fieldset>
       </section>}
-      <section className="cash-card" ref={reportRef}><h4>Histórico e relatório</h4><label>Caixa<select value={selected?.id ?? ''} onChange={e => setSelectedId(e.target.value)}>
-        {!sessions.length && <option value="">Nenhum caixa registrado</option>}
-        {sessions.map(s => <option key={s.id} value={s.id}>{new Date(s.opened_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)} · {s.operator_name} · {s.closed_at ? 'Fechado' : 'Aberto'}</option>)}
+      <section className="cash-card" ref={reportRef}><h4>Histórico e relatório</h4>
+      {history && <button type="button" className="rma-advance-btn" onClick={() => setShowClosed(value => !value)}>
+        {showClosed ? 'Ocultar caixas fechados' : 'Consultar caixas fechados'}
+      </button>}
+      {history && showClosed && <div className="cash-fields">
+        {closedHistory.error ? <p role="alert">Não foi possível carregar o histórico. <button type="button" onClick={closedHistory.retry}>Tentar novamente</button></p>
+          : !closedHistory.data ? <p role="status">Carregando histórico…</p>
+          : !closedHistory.data.total ? <p>Nenhum caixa fechado.</p> : <>
+            <button type="button" className="rma-advance-btn" disabled={closedPage===0} onClick={() => setClosedPage(closedPage-1)}>Página anterior dos caixas fechados</button>
+            <span>Página {closedPage+1} de {closedPageCount}</span>
+            <button type="button" className="rma-advance-btn" disabled={closedPage>=closedPageCount-1} onClick={() => setClosedPage(closedPage+1)}>Próxima página dos caixas fechados</button>
+          </>}
+      </div>}
+      <label>Caixa<select value={selected?.id ?? ''} onChange={e => {
+        const id = e.target.value;
+        setHistorySelection(closedSessions.find(session => session.id === id) ?? null);
+        setSelectedId(id);
+      }}>
+        {!selected && <option value="">Selecione um caixa</option>}
+        {[...new Map([...sessions, ...closedSessions, ...(historySelection ? [historySelection] : [])].map(s => [s.id,s])).values()].map(s =>
+          <option key={s.id} value={s.id}>{new Date(s.opened_at).toLocaleString('pt-BR', timeZone ? { timeZone: businessTimeZone(timeZone) } : undefined)} · {s.operator_name} · {s.closed_at ? 'Fechado' : 'Aberto'}</option>)}
       </select></label>
-      {selected && <>
-        {selected.actor_key !== actorKey && <p>Caixa aberto por {selected.operator_name}. {selected.history_complete === false ? 'Aqui são exibidas as vendas finalizadas por você neste caixa compartilhado.' : 'Cada venda identifica o colaborador que a finalizou.'}</p>}
+      {selected && paged && !selectedReport && (reportError
+        ? <p role="alert">{reportError} <button type="button" onClick={() => setReportRetry(value => value + 1)}>Tentar novamente</button></p>
+        : <p role="status">Carregando relatório…</p>)}
+      {reportSession && (!paged || selectedReport) && <>
+        {reportSession.actor_key !== actorKey && <p>Caixa aberto por {reportSession.operator_name}. {reportSession.history_complete === false ? 'Aqui são exibidas as vendas finalizadas por você neste caixa compartilhado.' : 'Cada venda identifica o colaborador que a finalizou.'}</p>}
         <h4>Vendas deste caixa</h4>
         <div className="stock-table-wrap"><table className="rma-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Finalizado por</th><th>Total</th><th>Status</th></tr></thead><tbody>
           {selectedSales.map(({ sale, movement }) => {
@@ -383,13 +495,13 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
             const saleNumber = sale.sale_number ?? sale.id.slice(0, 8).toUpperCase();
             const finalizer = movement.performed_by_name || 'Não registrado';
             const salesperson = sale.salesperson_id && salespeople.find(person => person.id === sale.salesperson_id);
-            const expanded = expandedSale?.sessionId === selected.id && expandedSale.saleId === sale.id;
-            const detailsId = `cash-sale-details-${selected.id}-${sale.id}`;
+            const expanded = expandedSale?.sessionId === reportSession.id && expandedSale.saleId === sale.id;
+            const detailsId = `cash-sale-details-${reportSession.id}-${sale.id}`;
             return <Fragment key={sale.id}>
               <tr>
                 <td><button type="button" className="rma-advance-btn" aria-label={`Detalhes da venda #${saleNumber}`}
                   aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined}
-                  onClick={() => setExpandedSale(expanded ? null : { sessionId: selected.id, saleId: sale.id })}>
+                  onClick={() => setExpandedSale(expanded ? null : { sessionId: reportSession.id, saleId: sale.id })}>
                   #{saleNumber} <ChevronDown size={14} aria-hidden="true" />
                 </button></td>
                 <td>{sale.customer_name}</td>
@@ -414,17 +526,17 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
         </tbody></table></div>
         {needsReportItems && reportError && <p role="alert">{reportError} <button type="button" className="rma-advance-btn"
           onClick={() => setReportRetry(value => value + 1)}>Tentar carregar produtos</button></p>}
-        {selected.history_complete !== false && <>
-        <div className="cash-summary"><div><small>Troco inicial</small><strong>{money.format(selected.opening_amount)}</strong></div>
+        {reportSession.history_complete !== false && <>
+        <div className="cash-summary"><div><small>Troco inicial</small><strong>{money.format(reportSession.opening_amount)}</strong></div>
           {Object.entries(totals).map(([key, value]) => <div key={key}><small>{cashPaymentLabels[key] ?? key} · líquido</small><strong>{money.format(value)}</strong></div>)}
-          <div className="cash-day-total"><small>Total do dia</small><strong>{money.format(dayTotal)}</strong><small>{today.split('-').reverse().join('/')} · {selected.operator_name}</small></div>
-          <div><small>Dinheiro esperado</small><strong>{money.format(selected.expected_amount ?? expected)}</strong></div>
-          {selected.closed_at && <><div><small>Dinheiro contado</small><strong>{money.format(selected.counted_amount ?? 0)}</strong></div><div><small>Diferença</small><strong>{money.format(selected.difference ?? 0)}</strong></div></>}
+          <div className="cash-day-total"><small>Total do dia</small><strong>{money.format(dayTotal)}</strong><small>{today.split('-').reverse().join('/')} · {reportSession.operator_name}</small></div>
+          <div><small>Dinheiro esperado</small><strong>{money.format(reportSession.expected_amount ?? expected)}</strong></div>
+          {reportSession.closed_at && <><div><small>Dinheiro contado</small><strong>{money.format(reportSession.counted_amount ?? 0)}</strong></div><div><small>Diferença</small><strong>{money.format(reportSession.difference ?? 0)}</strong></div></>}
         </div>
         <p>O líquido em dinheiro inclui sangrias e suprimentos. Faturado é valor a receber e não compõe o dinheiro do caixa.</p>
         <p>O total do dia soma as vendas de hoje do operador nesta filial, incluindo faturado e descontando estornos e devoluções do dia. Não inclui troco inicial, sangrias ou suprimentos.</p>
         <button className="rma-advance-btn" disabled={needsReportItems && !selectedReport}
-          onClick={() => { try { printCashReport(selected, selectedMovements, branchName, timeZone, selectedSales.map(({ sale }) => ({
+          onClick={() => { try { printCashReport(reportSession, selectedMovements, branchName, timeZone, selectedSales.map(({ sale }) => ({
             ...sale, items: selectedReport?.rows.get(sale.id) ?? sale.items,
           }))); } catch (e) { setError(pdvErrorMessage(e)); } }}><Printer size={14} /> Imprimir relatório</button>
         </>}

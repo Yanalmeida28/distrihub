@@ -12,10 +12,19 @@ export function DeviceSessions({ companyId, onChanged, isActive = true }: { comp
   const invalidate = useCallback(() => { sequence.current++; }, []);
   const lock = useRef(false);
   const load = useCallback(async () => {
+    const client = supabase;
+    if (!client) return;
     const request = ++sequence.current;
-    if (!supabase) return;
-    const { data, error: failure, status } = await supabase.rpc('list_saas_device_sessions', { p_company_id: companyId });
+    const listSessions = () => client.rpc('list_saas_device_sessions', { p_company_id: companyId });
+    let result = await listSessions();
     if (request !== sequence.current) return;
+    if (result.status === 401 && /\b(?:jwt|token)\s+(?:has\s+)?expired\b/i.test(result.error?.message ?? '')) {
+      const refreshed = await client.auth.refreshSession().catch(() => null);
+      if (request !== sequence.current) return;
+      if (refreshed?.data.session && !refreshed.error) result = await listSessions();
+    }
+    if (request !== sequence.current) return;
+    const { data, error: failure, status } = result;
     accessRejected.current = status === 401 || status === 403 || failure?.code === '42501';
     if (failure) {
       setError(accessRejected.current ? 'A sessão não tem acesso à lista de dispositivos. Confirme seu acesso ou entre novamente.' : failure.message);

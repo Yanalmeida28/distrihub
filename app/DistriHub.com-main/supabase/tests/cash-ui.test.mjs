@@ -12,9 +12,14 @@ const require=createRequire(import.meta.url);
 const compile=source=>ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020}}).outputText;
 const printWindow = { open: () => null };
 const cash={};vm.runInNewContext(compile(await readFile(new URL('../../src/lib/cashRegister.ts',import.meta.url),'utf8')),{exports:cash,Intl,Date,window:printWindow,require:()=>businessTimeHelpers});
+const historyHooks = {};
+vm.runInNewContext(compile(await readFile(new URL('../../src/hooks/useCashHistoryPage.ts', import.meta.url), 'utf8')), {
+ exports:historyHooks, AbortController, require,
+});
 const overview = {};
 vm.runInNewContext(compile(await readFile(new URL('../../src/components/partner/CashOverview.tsx', import.meta.url), 'utf8')), {
- exports: overview, Date, require: name => name === '../../lib/adminDashboard' ? businessTimeHelpers : name === '../../lib/cashRegister' ? cash
+ exports: overview, Date, AbortController, require: name => name === '../../lib/adminDashboard' ? businessTimeHelpers : name === '../../lib/cashRegister' ? cash
+  : name === '../../hooks/useCashHistoryPage' ? historyHooks
   : name === '../../utils' ? { money: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }) } : require(name),
 });
 const pdv={};vm.runInNewContext(compile(await readFile(new URL('../../src/lib/pdv.ts',import.meta.url),'utf8')),{exports:pdv,Error});
@@ -35,6 +40,7 @@ async function harness({snapshot={actor_key:'owner',sessions:[],movements:[],sal
   if(name==='../../lib/supabase')return {supabase:{rpc:async(name,args)=>{calls.push({name,args});return rpc?.(name,args)??{data:snapshot,error:null};}}};
   if(name==='../../lib/cashRegister')return cash;
   if(name==='./CashOverview')return overview;
+  if(name==='../../hooks/useCashHistoryPage')return historyHooks;
   if(name==='../../lib/pdv')return pdv;
   if(name==='../../lib/partnerSync')return sync;
   if(name==='../../utils')return {money:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})};
@@ -205,7 +211,12 @@ test('all operation fields reset on branch change and a late old-context failure
 test('cash refreshes after new sales and on activation, and inactive screen skips event reads',async()=>{
  const h=await harness({props:{isActive:false}});assert.equal(h.calls.length,0);
  await h.update({isActive:true});const first=h.calls.length;assert.ok(first>0);
- await h.update({sales:[{id:'new-sale'}]});assert.ok(h.calls.length>first);
+ const sales=[{id:'new-sale',branch_id:'branch',status:'concluida',total:100},{id:'older-sale',branch_id:'branch',status:'concluida',total:50}];
+ await h.update({sales});assert.ok(h.calls.length>first);
+ const afterSales=h.calls.length;
+ await h.update({sales:[{...sales[1]},{...sales[0]},{id:'other-branch',branch_id:'branch-b'}]});
+ assert.equal(h.calls.length,afterSales);
+ await h.update({sales:[{...sales[0],status:'cancelada'},sales[1]]});assert.ok(h.calls.length>afterSales);
  const beforeEvent=h.calls.length;await act(async()=>h.events.dispatchEvent(new Event('distrihub:cash-changed')));assert.ok(h.calls.length>beforeEvent);
  await h.update({isActive:false});const hidden=h.calls.length;await act(async()=>h.events.dispatchEvent(new Event('distrihub:cash-changed')));assert.equal(h.calls.length,hidden);
  await h.update({isActive:true});assert.ok(h.calls.length>hidden);
@@ -216,9 +227,12 @@ test('owner selects employee cash and closes using the supervised endpoint with 
  await act(async()=>renderer.root.findByProps({'aria-label':'Caixa para operar'}).props.onChange({target:{value:employeeSession.id}}));
  const closing=renderer.root.findAllByType('form')[2];
  await act(async()=>closing.findAllByType('input')[0].props.onChange({target:{value:'100'}}));
+ const summaryReads=()=>h.calls.filter(call=>call.name==='read_partner_cash_summary').length;
+ const beforeClosing=summaryReads();
  await act(async()=>submit(closing));
  const call=h.calls.find(call=>call.name==='supervised_mutate_partner_cash_register');
  assert.equal(call.args.p_session_id,employeeSession.id);assert.equal(call.args.p_salesperson_id,null);assert.equal(call.args.p_pin,null);
+ assert.equal(summaryReads(),beforeClosing+1);
  assert.match(rendered(),/Caixa fechado/);
 });
 
@@ -366,4 +380,52 @@ test('cash loads sale items for the selected drawer and enables a complete print
  const details=renderer.root.findAllByType('button').find(node=>node.props['aria-label']?.startsWith('Detalhes da venda'));
  await act(async()=>details.props.onClick());
  assert.match(rendered(), /Cabo USB/);
+});
+
+test('cash history fetches one page and one selected report without changing the daily total', async () => {
+ const closed = {...employeeSession, closed_at:new Date().toISOString(), history_complete:true, expected_amount:210, closing_totals:{pix:80}};
+ const older = {...closed,id:randomUUID(),operator_name:'Caixa fechado antigo'};
+ const order = {id:randomUUID(),branch_id:'branch',customer_name:'Cliente do histórico',status:'concluida',
+  total:80,items:[{product_id:'item',name:'Produto comprado',quantity:1}]};
+ const movement = {id:randomUUID(),session_id:older.id,sale_id:order.id,kind:'venda',payment_method:'pix',
+  amount:80,created_at:new Date().toISOString(),performed_by_name:'Funcionária'};
+ const historyCalls = [];
+ const h = await harness({
+  snapshot:{actor_key:'owner',can_manage:true,can_view_overview:true,sessions:[ownerSession],movements:[],history_paged:true,
+   closed_count:26,operators:{owner:'Proprietário',employee:'Funcionário'},day_totals:{owner:150,employee:80}},
+  rpc(name,args) {
+   if(name==='read_partner_cash_summary' && !args.p_day_start) {
+    return {data:{sessions:[older],movements:[movement],sales:[order]},error:null};
+   }
+   if(name==='read_partner_cash_history_page') {
+    historyCalls.push(args);
+    return {data:{sessions:args.p_offset===0?[closed]:[older],total:26},error:null};
+   }
+   if(name==='read_partner_cash_history_report') return {data:args.p_cash_session_id===older.id
+    ? {session:older,sales:[order],movements:[movement]} : {session:ownerSession,sales:[],movements:[]},error:null};
+  },
+ });
+ assert.equal(historyCalls.length,0);
+ const overview = renderer.root.findByProps({'aria-label':'Visão geral dos caixas'});
+ const operator = overview.findByProps({'aria-label':'Operador dos caixas'});
+ const status = overview.findByProps({'aria-label':'Situação dos caixas'});
+ const assertTotal = () => assert.ok(overview.findAllByType('strong')
+  .some(node=>node.children.join('').replace(/\s/g,'')==='R$230,00'));
+ await act(async()=>operator.props.onChange({target:{value:'todos'}}));
+ assertTotal();
+ await act(async()=>status.props.onChange({target:{value:'fechados'}}));
+ assert.equal(historyCalls[0].p_offset,0);
+ assertTotal();
+ await act(async()=>button('Próxima página').props.onClick());
+ assert.equal(historyCalls[1].p_offset,25);
+ assertTotal();
+ const report = overview.findAllByType('button').find(node=>node.children.includes('Ver relatório'));
+ await act(async()=>report.props.onClick());
+ assert.ok(h.calls.some(call=>call.name==='read_partner_cash_history_report' && call.args.p_cash_session_id===older.id));
+ assert.match(rendered(), /Cliente do histórico/);
+ assert.ok(!h.calls.some(call=>call.name==='read_partner_cash_summary' && !call.args.p_day_start));
+ await act(async()=>button('Consultar vendas para devolução').props.onClick());
+ assert.ok(h.calls.some(call=>call.name==='read_partner_cash_summary' && !call.args.p_day_start));
+ assert.match(renderer.root.findByProps({value:order.id}).children.join(''), /80,00 restantes/);
+ assertTotal();
 });
