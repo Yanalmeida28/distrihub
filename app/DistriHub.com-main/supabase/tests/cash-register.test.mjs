@@ -1241,4 +1241,26 @@ test('cash mode defaults to own drawer and only the owner can opt in to branch s
   await assert.rejects(sale(), /Abra o caixa/);
   assert.deepEqual((await sql('SELECT session_id FROM partner_cash_movements WHERE sale_id=$1',
     [fallbackSale.id])).rows, [{ session_id: newOwnerCash }]);
+
+  await db.exec(await read('../migrations/20261205043000_cash_report_sale_details.sql'));
+  const readItems = async (cashId, branchId = branch) => (await sql(
+    'SELECT read_partner_cash_report_items($1,NULL,NULL,$2) AS items', [branchId, cashId])).rows[0].items;
+  const employeeItems = await readItems(newOwnerCash);
+  assert.ok(employeeItems.some(row => row.id === fallbackSale.id && row.items.some(item => item.name === 'Produto')));
+  assert.ok(!employeeItems.some(row => row.id === newOwnerSale.id));
+  await login(other);
+  await assert.rejects(readItems(newOwnerCash, foreignBranch), /indisponível/);
+
+  await login(owner);
+  const summary = (await sql('SELECT read_partner_cash_summary($1) AS result', [branch])).rows[0].result;
+  const full = (await sql('SELECT read_partner_cash_register($1) AS result', [branch])).rows[0].result;
+  assert.equal(summary.items_separate, true);
+  assert.ok(summary.sales.length > 0 && summary.sales.every(row => !('items' in row)));
+  assert.deepEqual(summary.sessions, full.sessions);
+  assert.deepEqual(summary.movements, full.movements);
+  assert.deepEqual(summary.sales, full.sales.map(({ items, ...sale }) => sale));
+  const ownerItems = await readItems(newOwnerCash);
+  assert.ok(ownerItems.some(row => row.id === newOwnerSale.id));
+  assert.ok(ownerItems.some(row => row.id === fallbackSale.id));
+  assert.equal((await sql("SELECT has_function_privilege('anon','public.read_partner_cash_report_items(uuid,uuid,text,uuid)','EXECUTE') AS allowed")).rows[0].allowed, false);
 });

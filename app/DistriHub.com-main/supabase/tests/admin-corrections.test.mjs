@@ -99,7 +99,7 @@ test('authorized staff can open settings while owner-only administration stays h
  } finally {await act(async()=>r.unmount());}
 });
 
-test('staff settings expose printer controls without account, password, billing or branch management controls',async()=>{
+function loadSettingsModule() {
  const exports={};
  const catalog={};
  vm.runInNewContext(compile(readFileSync(new URL('../../src/lib/planCatalog.ts',import.meta.url),'utf8')),{exports:catalog});
@@ -108,10 +108,18 @@ test('staff settings expose printer controls without account, password, billing 
    if(['react','react/jsx-runtime','lucide-react'].includes(dep))return require(dep);
    if(dep.endsWith('/PrinterSettings'))return {PrinterSettings:()=>React.createElement('div',{'data-printer':true})};
    if(dep.endsWith('/planCatalog'))return catalog;
+   if(dep === '../../utils')return {money:{format:String}};
+   if(dep.endsWith('/SharedCheckoutSettings'))return {SharedCheckoutSettings:()=>null};
+   if(dep.endsWith('/OwnerPasswordSettings'))return {OwnerPasswordSettings:()=>null};
    return {};
   },
  });
- let r;await act(async()=>{r=Renderer.create(React.createElement(exports.SettingsModule,{
+ return exports.SettingsModule;
+}
+
+test('staff settings expose printer controls without account, password, billing or branch management controls',async()=>{
+ const SettingsModule = loadSettingsModule();
+ let r;await act(async()=>{r=Renderer.create(React.createElement(SettingsModule,{
   saas:{subscription:null},canManageAccount:false,canManageOwnerPassword:true,user:{email:'owner@example.test'},profile:{id:'company'},
   onProfileUpdate:()=>{throw Error('Unexpected profile change');},branchManagement:React.createElement('div',{'data-branches':true}),
  }));});
@@ -122,6 +130,48 @@ test('staff settings expose printer controls without account, password, billing 
   assert.equal(r.root.findAllByType('button').length,0);
   assert.doesNotMatch(JSON.stringify(r.toJSON()),/owner@example.test|Upgrade Plano|Alterar senha de login/);
  } finally {await act(async()=>r.unmount());}
+});
+
+test('mobile settings shortcuts focus and scroll within the current settings panel', async () => {
+ const SettingsModule = loadSettingsModule();
+ const props = { saas:{subscription:null}, canManageOwnerPassword:true, user:{id:'owner'},
+  branchManagement:React.createElement('div'), onProfileUpdate:async()=>{} };
+ const calls = [];
+ const mounted = new Map();
+ const createNodeMock = node => {
+  if (node.props.className !== 'panel-module settings-module') return null;
+  const panel = { querySelector(selector) {
+   return {
+    focus(options) { calls.push({ panel, selector, action:'focus', options }); },
+    scrollIntoView(options) { calls.push({ panel, selector, action:'scroll', options }); },
+   };
+  } };
+  mounted.set(mounted.size, panel);
+  return panel;
+ };
+ let renderer;
+ await act(async () => {
+  renderer = Renderer.create(React.createElement(React.Fragment, null,
+   React.createElement(SettingsModule, props), React.createElement(SettingsModule, props),
+  ), {createNodeMock});
+ });
+ try {
+  const nav = renderer.root.findAllByProps({ 'aria-label':'Ir para seção de configurações' })[1];
+  const buttons = nav.findAllByType('button');
+  const sections = ['printing','branches','cash','account','security','billing'];
+  assert.equal(nav.findAllByType('a').length, 0);
+  assert.equal(buttons.length, sections.length);
+  for (const [index, button] of buttons.entries()) {
+   assert.equal(button.props.type, 'button');
+   const section = sections[index];
+   assert.equal(renderer.root.findAllByProps({ 'data-settings-section':section }).length, 2);
+   await act(async () => button.props.onClick());
+   assert.deepEqual(calls.splice(0).map(({panel,selector,action}) => [panel === mounted.get(1),selector,action]), [
+    [true,`[data-settings-section="${section}"]`,'focus'],
+    [true,`[data-settings-section="${section}"]`,'scroll'],
+   ]);
+  }
+ } finally { await act(async () => renderer.unmount()); }
 });
 
 test('executive movements include freight and refund, exclude foreign branches, and fail closed on ledger errors',async()=>{
@@ -190,4 +240,28 @@ test('executive dashboard includes completed OS in the chart and ranks models an
     ]);
     assert.deepEqual(rankings, [['Tela Galaxy A15', '2 un.'], ['Galaxy A15', '1 OS']]);
   } finally { await act(async () => renderer.unmount()); }
+});
+
+test('device list stops polling after authorization failure and can recover on manual refresh', async () => {
+ let denied = true;
+ let calls = 0;
+ const {load, timers} = harness({rpc: async () => {
+  calls++;
+  return denied ? {data:null, status:401, error:{message:'JWT expired'}} : {data:[], status:200, error:null};
+ }});
+ const {DeviceSessions} = load('components/partner/DeviceSessions.tsx');
+ let renderer;
+ await act(async () => { renderer = Renderer.create(React.createElement(DeviceSessions, {companyId:'owner'})); });
+ try {
+  assert.equal(calls, 1);
+  assert.match(JSON.stringify(renderer.toJSON()), /A sessão não tem acesso/);
+  await act(async () => { for (const refresh of timers) refresh(); });
+  assert.equal(calls, 1);
+  denied = false;
+  await act(async () => renderer.root.findByType('button').props.onClick());
+  assert.equal(calls, 2);
+  assert.equal(renderer.root.findAllByProps({role:'alert'}).length, 0);
+  await act(async () => { for (const refresh of timers) refresh(); });
+  assert.equal(calls, 3);
+ } finally { await act(async () => renderer.unmount()); }
 });

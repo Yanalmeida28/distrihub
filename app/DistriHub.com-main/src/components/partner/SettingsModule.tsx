@@ -2,7 +2,7 @@ import { PrinterSettings } from './PrinterSettings';
 import { CompanyRegistration } from '../CompanyRegistration';
 import { SharedCheckoutSettings } from './SharedCheckoutSettings';
 import { OwnerPasswordSettings } from './OwnerPasswordSettings';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   Settings, User, Mail, Phone, Lock, CreditCard,
   Check, X, Crown, Zap, Building2, Receipt, ArrowUpCircle, ArrowDownCircle,
@@ -46,6 +46,7 @@ const plans: Plan[] = planIds.map(id => ({
 }));
 
 export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, isActive = true, canManageOwnerPassword = false, canManageAccount = true }: Props) {
+  const settingsRef = useRef<HTMLDivElement>(null);
   const [accountName, setAccountName] = useState(profile?.account_name ?? '');
   const [whatsapp, setWhatsapp] = useState(profile?.whatsapp ?? '');
   const [saving, setSaving] = useState(false);
@@ -59,6 +60,12 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
 
   const currentPlan = saas.subscription?.effective_plan ?? profile?.subscription_plan ?? 'basico';
   const fullExemption = saas.subscription?.billing_mode === 'exempt' && saas.subscription.full_access;
+
+  function goToSection(section: string) {
+    const target = settingsRef.current?.querySelector<HTMLElement>(`[data-settings-section="${section}"]`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  }
 
   async function handleSave() {
     setError(null);
@@ -114,7 +121,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
   </div>;
 
   return (
-    <div className="panel-module settings-module">
+    <div className="panel-module settings-module" ref={settingsRef}>
       <div className="module-header">
         <span className="module-icon"><Settings size={20} /></span>
         <div>
@@ -124,29 +131,29 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       </div>
 
       <nav className="mobile-management-only settings-mobile-links" aria-label="Ir para seção de configurações">
-        <a className="rma-advance-btn" href="#settings-printing">Impressão</a>
-        {branchManagement && <a className="rma-advance-btn" href="#settings-branches">Filiais</a>}
-        {canManageOwnerPassword && <a className="rma-advance-btn" href="#settings-cash">Caixa</a>}
-        <a className="rma-advance-btn" href="#settings-account">Perfil</a>
-        <a className="rma-advance-btn" href="#settings-security">Segurança</a>
-        <a className="rma-advance-btn" href="#settings-billing">Assinatura</a>
+        <button type="button" className="rma-advance-btn" onClick={() => goToSection('printing')}>Impressão</button>
+        {branchManagement && <button type="button" className="rma-advance-btn" onClick={() => goToSection('branches')}>Filiais</button>}
+        {canManageOwnerPassword && user && <button type="button" className="rma-advance-btn" onClick={() => goToSection('cash')}>Caixa</button>}
+        <button type="button" className="rma-advance-btn" onClick={() => goToSection('account')}>Perfil</button>
+        <button type="button" className="rma-advance-btn" onClick={() => goToSection('security')}>Segurança</button>
+        <button type="button" className="rma-advance-btn" onClick={() => goToSection('billing')}>Assinatura</button>
       </nav>
-      <div id="settings-printing" className="settings-mobile-target"><PrinterSettings /></div>
+      <div data-settings-section="printing" tabIndex={-1} className="settings-mobile-target"><PrinterSettings /></div>
 
-      {canManageOwnerPassword && user && <div className="settings-mobile-target" id="settings-cash">
+      {canManageOwnerPassword && user && <div className="settings-mobile-target" data-settings-section="cash" tabIndex={-1}>
         <div className="section-divider"><span className="section-divider-label"><Wallet size={14} /> Caixa</span></div>
         <SharedCheckoutSettings key={user.id} isActive={isActive} />
       </div>}
 
       {/* Profile Section */}
       {branchManagement && <>
-        <div className="section-divider settings-mobile-target" id="settings-branches">
+        <div className="section-divider settings-mobile-target" data-settings-section="branches" tabIndex={-1}>
           <span className="section-divider-label"><Building2 size={14} /> Filiais</span>
         </div>
         {branchManagement}
       </>}
 
-      <div className="section-divider settings-mobile-target" id="settings-account">
+      <div className="section-divider settings-mobile-target" data-settings-section="account" tabIndex={-1}>
         <span className="section-divider-label"><User size={14} /> Perfil da Conta</span>
       </div>
 
@@ -185,7 +192,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       {/* Security Section */}
       {profile?.id && <CompanyRegistration key={profile.id} companyId={profile.id} />}
 
-      <div className="section-divider settings-mobile-target" id="settings-security">
+      <div className="section-divider settings-mobile-target" data-settings-section="security" tabIndex={-1}>
         <span className="section-divider-label"><Shield size={14} /> Segurança</span>
       </div>
 
@@ -205,7 +212,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       {canManageOwnerPassword && <OwnerPasswordSettings />}
 
       {/* SaaS Billing Section */}
-      <div className="section-divider settings-mobile-target" id="settings-billing">
+      <div className="section-divider settings-mobile-target" data-settings-section="billing" tabIndex={-1}>
         <span className="section-divider-label"><CreditCard size={14} /> Assinatura & Faturamento</span>
       </div>
 

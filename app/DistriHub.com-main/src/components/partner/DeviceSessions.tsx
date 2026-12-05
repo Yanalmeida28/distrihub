@@ -8,15 +8,22 @@ export function DeviceSessions({ companyId, onChanged, isActive = true }: { comp
   const [busy, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const sequence = useRef(0);
+  const accessRejected = useRef(false);
   const invalidate = useCallback(() => { sequence.current++; }, []);
   const lock = useRef(false);
   const load = useCallback(async () => {
     const request = ++sequence.current;
     if (!supabase) return;
-    const { data, error: failure } = await supabase.rpc('list_saas_device_sessions', { p_company_id: companyId });
+    const { data, error: failure, status } = await supabase.rpc('list_saas_device_sessions', { p_company_id: companyId });
     if (request !== sequence.current) return;
-    if (failure) { setError(failure.message); setSessions([]); }
-    else { setError(''); setSessions(Array.isArray(data) ? data : []); }
+    accessRejected.current = status === 401 || status === 403 || failure?.code === '42501';
+    if (failure) {
+      setError(accessRejected.current ? 'A sessão não tem acesso à lista de dispositivos. Confirme seu acesso ou entre novamente.' : failure.message);
+      setSessions([]);
+    } else {
+      setError('');
+      setSessions(Array.isArray(data) ? data : []);
+    }
   }, [companyId]);
   useEffect(() => {
     if (!isActive) return;
@@ -27,7 +34,7 @@ export function DeviceSessions({ companyId, onChanged, isActive = true }: { comp
       if (document.visibilityState !== 'visible') return;
       void load();
       timer = window.setInterval(() => {
-        if (document.visibilityState === 'visible') void load();
+        if (document.visibilityState === 'visible' && !accessRejected.current) void load();
       }, 30000);
     };
     refreshWhenVisible();

@@ -30,7 +30,7 @@ async function harness({snapshot={actor_key:'owner',sessions:[],movements:[],sal
  const calls=[],listeners=new Map();
  const events={addEventListener(name,fn){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn);},removeEventListener(name,fn){listeners.get(name)?.delete(fn);},dispatchEvent(event){listeners.get(event.type)?.forEach(fn=>fn());}};
  const exports={};
- vm.runInNewContext(source,{exports,Error,Event,Date,crypto:{randomUUID},sessionStorage:storage,window:events,document:{...events,visibilityState:'visible'},require(name){
+ vm.runInNewContext(source,{exports,Error,Event,Date,AbortController,crypto:{randomUUID},sessionStorage:storage,window:events,document:{...events,visibilityState:'visible'},require(name){
   if(name==='../../lib/adminDashboard')return businessTimeHelpers;
   if(name==='../../lib/supabase')return {supabase:{rpc:async(name,args)=>{calls.push({name,args});return rpc?.(name,args)??{data:snapshot,error:null};}}};
   if(name==='../../lib/cashRegister')return cash;
@@ -166,7 +166,7 @@ test('overview permission revocation removes dashboard after server refresh',asy
 
 test('uncertain cash attempt is released only after definitive rejection and locked server reconciliation says absent',async()=>{
  let retry=false;
- const h=await harness({rpc:(name)=>name==='read_partner_cash_register'?undefined:name==='resolve_partner_cash_request'?{data:false,error:null}:{data:null,error:retry?{code:'P0001',message:'Já existe um caixa'}:{code:'08006',message:'Conexão perdida'}}});
+ const h=await harness({rpc:(name)=>name==='read_partner_cash_summary'?undefined:name==='resolve_partner_cash_request'?{data:false,error:null}:{data:null,error:retry?{code:'P0001',message:'Já existe um caixa'}:{code:'08006',message:'Conexão perdida'}}});
  await act(async()=>submit(renderer.root.findByType('form')));assert.equal(h.values.size,1);
  assert.equal(button('Abrir caixa').props.disabled,true);
  retry=true;await act(async()=>button('Confirmar operação pendente').props.onClick());
@@ -176,7 +176,7 @@ test('uncertain cash attempt is released only after definitive rejection and loc
 
 test('confirmed reconciliation clears pending without repeating the cash mutation with a new UUID',async()=>{
  let retry=false;
- const h=await harness({rpc:name=>name==='read_partner_cash_register'?undefined:name==='resolve_partner_cash_request'?{data:true,error:null}:{error:retry?{code:'P0001',message:'Rejeição'}:{code:'08006',message:'Conexão perdida'}}});
+ const h=await harness({rpc:name=>name==='read_partner_cash_summary'?undefined:name==='resolve_partner_cash_request'?{data:true,error:null}:{error:retry?{code:'P0001',message:'Rejeição'}:{code:'08006',message:'Conexão perdida'}}});
  await act(async()=>submit(renderer.root.findByType('form')));retry=true;
  await act(async()=>button('Confirmar operação pendente').props.onClick());
  assert.equal(h.values.size,0);assert.match(rendered(),/Caixa aberto/);
@@ -184,7 +184,7 @@ test('confirmed reconciliation clears pending without repeating the cash mutatio
 });
 
 test('reconciliation failure retains the UUID and blocks new operations',async()=>{
- const h=await harness({rpc:name=>name==='read_partner_cash_register'?undefined:name==='resolve_partner_cash_request'?{error:{message:'Conciliação indisponível'}}:{error:{code:'08006',message:'Conexão perdida'}}});
+ const h=await harness({rpc:name=>name==='read_partner_cash_summary'?undefined:name==='resolve_partner_cash_request'?{error:{message:'Conciliação indisponível'}}:{error:{code:'08006',message:'Conexão perdida'}}});
  await act(async()=>submit(renderer.root.findByType('form')));const stored=[...h.values.values()][0];
  await act(async()=>button('Confirmar operação pendente').props.onClick());
  assert.equal([...h.values.values()][0],stored);assert.equal(button('Abrir caixa').props.disabled,true);
@@ -343,4 +343,27 @@ test('routine opening and balanced closing do not show supervisor authorization'
  await harness({ storage: { getItem: () => JSON.stringify(request), setItem() {}, removeItem() {} } });
  assert.ok(button('Confirmar operação pendente'));
  assert.equal(renderer.root.findAllByProps({ type: 'password' }).length, 0);
+});
+
+test('cash loads sale items for the selected drawer and enables a complete print only after confirmation', async () => {
+ const sale = { id:randomUUID(), branch_id:'branch', customer_name:'Cliente', total:50, status:'concluida' };
+ const movement = { id:randomUUID(), session_id:employeeSession.id, sale_id:sale.id, kind:'venda',
+  payment_method:'pix', amount:50, created_at:new Date().toISOString(), performed_by_name:'Funcionário' };
+ let release;
+ const h = await harness({
+  snapshot:{ actor_key:'owner', sessions:[ownerSession, employeeSession], movements:[movement], sales:[sale],
+   can_manage:true, can_view_overview:true, items_separate:true },
+  rpc(name) { if (name==='read_partner_cash_report_items') return new Promise(resolve=>{release=resolve;}); },
+ });
+ assert.ok(!h.calls.some(call=>call.name==='read_partner_cash_report_items'));
+ const reportSelect = renderer.root.findAllByType('select').find(node=>node.props.value===ownerSession.id);
+ await act(async()=>reportSelect.props.onChange({target:{value:employeeSession.id}}));
+ assert.equal(h.calls.filter(call=>call.name==='read_partner_cash_report_items')[0].args.p_cash_session_id, employeeSession.id);
+ const print = renderer.root.findAllByType('button').find(node=>node.children.some(child=>typeof child==='string' && child.includes('Imprimir relatório')));
+ assert.equal(print.props.disabled, true);
+ await act(async()=>release({data:[{id:sale.id,items:[{product_id:'product',name:'Cabo USB',quantity:2}]}],error:null}));
+ assert.equal(print.props.disabled, false);
+ const details=renderer.root.findAllByType('button').find(node=>node.props['aria-label']?.startsWith('Detalhes da venda'));
+ await act(async()=>details.props.onClick());
+ assert.match(rendered(), /Cabo USB/);
 });
