@@ -2607,6 +2607,7 @@ export function PartnerPanel({
               <div hidden={activeTab !== 'financeiro'}>
               {renderTab('financeiro',
               <FinancialModule
+                sales={partner.sales}
                 contextKey={[identity?.authUserId, identity?.companyUserId, effectiveBranchId].join(':')}
                 isActive={activeTab === 'financeiro'}
                 recoveries={partner.financialRecoveries}
