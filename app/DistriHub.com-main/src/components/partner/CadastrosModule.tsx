@@ -729,7 +729,30 @@ function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsSer
           enterKeyHint="search" aria-label="Pesquisar produto, modelo, SKU ou código de barras"
         />
       </div>
-      <div className="stock-table-wrap directory-card-wrap">
+      <style>{`
+.customer-mobile-avatar { display:none; }
+@media (width < 768px) {
+.product-list-table .empty-product-sku, .customer-list-table td[data-empty="true"], .customer-list-table .customer-desktop-photo, .profile-desktop-name { display:none !important; }
+.product-list-table tbody tr { padding:10px !important; gap:6px !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+.product-list-table .product-stock-status { grid-column:1 / 3 !important; grid-row:3 !important; align-self:center; border:0 !important; padding:0 !important; }
+.product-list-table .product-actions-cell { grid-column:3 !important; grid-row:3 !important; border:0 !important; padding:0 !important; }
+.product-list-table .product-photo-actions { justify-content:flex-end; gap:4px; }
+.customer-list-table tbody tr { padding:10px !important; gap:6px !important; }
+.customer-list-table td[data-label="Nome"] { display:flex !important; align-items:center; gap:8px; }
+.customer-mobile-avatar { display:inline-flex; flex-shrink:0; }
+.customer-mobile-avatar button { border-radius:50% !important; }
+.customer-list-table .customer-actions-cell::before { display:none !important; }
+.customer-list-table .customer-row-actions { justify-content:flex-end; }
+.customer-list-table .product-actions-trigger { width:44px !important; min-width:44px !important; flex:none !important; font-size:0; }
+.customer-profile-modal .customer-profile-header { display:flex !important; flex-direction:row !important; align-items:center !important; padding:8px !important; gap:10px !important; border:0 !important; }
+.customer-profile-modal .customer-photo-picker { width:56px !important; height:56px !important; border-radius:50% !important; overflow:hidden; }
+.customer-profile-modal .customer-profile-summary { min-width:0; padding:0 !important; border:0 !important; background:transparent !important; }
+.customer-profile-modal .customer-profile-tabs { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.customer-profile-modal .customer-profile-tabs button { display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:11px; white-space:normal; padding:8px 2px !important; }
+.customer-profile-modal .fiscal-modal-actions { display:flex !important; flex-direction:row !important; gap:8px; }
+.customer-profile-modal .fiscal-modal-actions button { width:auto !important; flex:1; min-width:0; font-size:12px; }
+}
+`}</style><div className="stock-table-wrap directory-card-wrap">
         <table className="rma-table directory-card-table product-list-table" aria-label={defaultIsService ? 'Serviços cadastrados' : 'Produtos cadastrados'}>
           <thead>
             <tr>
@@ -742,7 +765,7 @@ function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsSer
             ) : (
               visibleProducts.map((p) => (
                 <tr key={p.id} className={p.image_url ? 'product-with-photo' : undefined}>
-                  <td className="directory-card-title"><div className="product-identity">{p.image_url && <img className="product-list-photo" src={p.image_url} alt={p.name} loading="lazy" />}<div className="product-identity-text"><strong>{p.name}</strong><small>SKU: {p.sku ?? '—'}</small>{p.barcode && <small>Código de barras: {p.barcode}</small>}{p.is_service && <small className="tag-service">Serviço</small>}</div></div></td>
+                  <td className="directory-card-title"><div className="product-identity">{p.image_url && <img className="product-list-photo" src={p.image_url} alt={p.name} loading="lazy" />}<div className="product-identity-text"><strong>{p.name}</strong><small className={!p.sku ? "empty-product-sku" : undefined}>SKU: {p.sku ?? '—'}</small>{p.barcode && <small>Código de barras: {p.barcode}</small>}{p.is_service && <small className="tag-service">Serviço</small>}</div></div></td>
                   <td data-label="Custo">{money.format(p.cost_price)}</td>
                   <td data-label="Varejo">{money.format(p.sale_price)}</td>
                   <td data-label="Atacado">{p.wholesale_price > 0 ? money.format(p.wholesale_price) : '—'}</td>
@@ -1316,7 +1339,7 @@ function CombosSubTab({ combos, products, onAdd, onDelete }: {
           combos.map((c) => (
             <div key={c.id} className="combo-card">
               <div>
-                <strong>{c.name}</strong>
+                <span className="customer-mobile-avatar"><button type="button" className="customer-photo-view-btn" title="Visualizar foto" aria-label={`Visualizar foto de ${c.name}`} onClick={async () => { setOpenCustomerActionId(null); try { setPhotoCustomer(await onLoadCustomer(c.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível carregar a foto do cliente.'); } }}><UserCircle size={24} aria-hidden="true" /></button></span><strong>{c.name}</strong>
                 <small>{c.items.length} itens • {money.format(c.price)}</small>
               </div>
               <button className="rma-advance-btn danger" disabled={busy} onClick={() => runAction(() => onDelete(c.id))}><Trash2 size={14} /></button>
@@ -1767,7 +1790,30 @@ function CustomersSubTab({ priceLists = [], canExport = false, isActive = true, 
         </form>
       )}
 
-      <div className="stock-table-wrap customer-list-wrap">
+      <style>{`
+.customer-mobile-avatar { display:none; }
+@media (width < 768px) {
+.product-list-table .empty-product-sku, .customer-list-table td[data-empty="true"], .customer-list-table .customer-desktop-photo, .profile-desktop-name { display:none !important; }
+.product-list-table tbody tr { padding:10px !important; gap:6px !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+.product-list-table .product-stock-status { grid-column:1 / 3 !important; grid-row:3 !important; align-self:center; border:0 !important; padding:0 !important; }
+.product-list-table .product-actions-cell { grid-column:3 !important; grid-row:3 !important; border:0 !important; padding:0 !important; }
+.product-list-table .product-photo-actions { justify-content:flex-end; gap:4px; }
+.customer-list-table tbody tr { padding:10px !important; gap:6px !important; }
+.customer-list-table td[data-label="Nome"] { display:flex !important; align-items:center; gap:8px; }
+.customer-mobile-avatar { display:inline-flex; flex-shrink:0; }
+.customer-mobile-avatar button { border-radius:50% !important; }
+.customer-list-table .customer-actions-cell::before { display:none !important; }
+.customer-list-table .customer-row-actions { justify-content:flex-end; }
+.customer-list-table .product-actions-trigger { width:44px !important; min-width:44px !important; flex:none !important; font-size:0; }
+.customer-profile-modal .customer-profile-header { display:flex !important; flex-direction:row !important; align-items:center !important; padding:8px !important; gap:10px !important; border:0 !important; }
+.customer-profile-modal .customer-photo-picker { width:56px !important; height:56px !important; border-radius:50% !important; overflow:hidden; }
+.customer-profile-modal .customer-profile-summary { min-width:0; padding:0 !important; border:0 !important; background:transparent !important; }
+.customer-profile-modal .customer-profile-tabs { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.customer-profile-modal .customer-profile-tabs button { display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:11px; white-space:normal; padding:8px 2px !important; }
+.customer-profile-modal .fiscal-modal-actions { display:flex !important; flex-direction:row !important; gap:8px; }
+.customer-profile-modal .fiscal-modal-actions button { width:auto !important; flex:1; min-width:0; font-size:12px; }
+}
+`}</style><div className="stock-table-wrap customer-list-wrap">
         <table className="rma-table customer-list-table" aria-label="Clientes cadastrados">
           <colgroup><col className="customer-col-name" /><col className="customer-col-document" /><col className="customer-col-phone" /><col className="customer-col-location" /><col className="customer-col-birthday" /><col className="customer-col-actions" /></colgroup>
           <thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>WhatsApp</th><th>Bairro/Cidade</th><th>Aniversário</th><th className="customer-actions-heading">Ações</th></tr></thead>
@@ -1786,7 +1832,7 @@ function CustomersSubTab({ priceLists = [], canExport = false, isActive = true, 
                       <strong>{c.name}</strong>
                       {c.customer_type === 'atacado' && <small className="tag-service">Atacado</small>}
                     </td>
-                    <td data-label="CPF/CNPJ">
+                    <td data-label="CPF/CNPJ" data-empty={!normDoc}>
                       <div>
                         <span>{formattedDoc}</span>
                         {normDoc && (
@@ -1796,12 +1842,12 @@ function CustomersSubTab({ priceLists = [], canExport = false, isActive = true, 
                         )}
                       </div>
                     </td>
-                    <td data-label="WhatsApp">{c.phone ?? '—'}</td>
-                    <td data-label="Bairro/Cidade">{[c.neighborhood, c.city].filter(Boolean).join(', ') || '—'}</td>
-                    <td data-label="Aniversário">{c.birthday ? formatCivilDate(c.birthday) : '—'}</td>
+                    <td data-label="WhatsApp" data-empty={!c.phone}>{c.phone ?? '—'}</td>
+                    <td data-label="Bairro/Cidade" data-empty={!c.neighborhood && !c.city}>{[c.neighborhood, c.city].filter(Boolean).join(', ') || '—'}</td>
+                    <td data-label="Aniversário" data-empty={!c.birthday}>{c.birthday ? formatCivilDate(c.birthday) : '—'}</td>
                     <td className="customer-actions-cell" data-label="Ações">
                       <div className="product-actions-menu customer-row-actions">
-                        <button type="button" className="customer-photo-view-btn" title="Visualizar foto" aria-label={`Visualizar foto de ${c.name}`} onClick={async () => { setOpenCustomerActionId(null); try { setPhotoCustomer(await onLoadCustomer(c.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível carregar a foto do cliente.'); } }}><PhotoIcon size={20} aria-hidden="true" /></button>
+                        <button type="button" className="customer-photo-view-btn customer-desktop-photo" title="Visualizar foto" aria-label={`Visualizar foto de ${c.name}`} onClick={async () => { setOpenCustomerActionId(null); try { setPhotoCustomer(await onLoadCustomer(c.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível carregar a foto do cliente.'); } }}><PhotoIcon size={20} aria-hidden="true" /></button>
                         <button type="button" className="product-actions-trigger" onClick={(event) => { setOpenCustomerActionId(openCustomerActionId === c.id ? null : c.id); setCustomerActionPosition(openCustomerActionId === c.id ? null : getActionPopoverPosition(event, 245, 204)); }} aria-label={`Ações de ${c.name}`} aria-expanded={openCustomerActionId === c.id}>
                           <MoreVertical size={18} />
                         </button>
@@ -1977,8 +2023,31 @@ function CustomerProfileModal({ customer, sales, rmaRequests, salespeople, onUpd
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <form className="modal-content customer-profile-modal" onClick={(event) => event.stopPropagation()} onSubmit={handleSave}>
-        <div className="modal-header">
-          <h3>Perfil do Cliente - {customer.name}</h3>
+        <style>{`
+.customer-mobile-avatar { display:none; }
+@media (width < 768px) {
+.product-list-table .empty-product-sku, .customer-list-table td[data-empty="true"], .customer-list-table .customer-desktop-photo, .profile-desktop-name { display:none !important; }
+.product-list-table tbody tr { padding:10px !important; gap:6px !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+.product-list-table .product-stock-status { grid-column:1 / 3 !important; grid-row:3 !important; align-self:center; border:0 !important; padding:0 !important; }
+.product-list-table .product-actions-cell { grid-column:3 !important; grid-row:3 !important; border:0 !important; padding:0 !important; }
+.product-list-table .product-photo-actions { justify-content:flex-end; gap:4px; }
+.customer-list-table tbody tr { padding:10px !important; gap:6px !important; }
+.customer-list-table td[data-label="Nome"] { display:flex !important; align-items:center; gap:8px; }
+.customer-mobile-avatar { display:inline-flex; flex-shrink:0; }
+.customer-mobile-avatar button { border-radius:50% !important; }
+.customer-list-table .customer-actions-cell::before { display:none !important; }
+.customer-list-table .customer-row-actions { justify-content:flex-end; }
+.customer-list-table .product-actions-trigger { width:44px !important; min-width:44px !important; flex:none !important; font-size:0; }
+.customer-profile-modal .customer-profile-header { display:flex !important; flex-direction:row !important; align-items:center !important; padding:8px !important; gap:10px !important; border:0 !important; }
+.customer-profile-modal .customer-photo-picker { width:56px !important; height:56px !important; border-radius:50% !important; overflow:hidden; }
+.customer-profile-modal .customer-profile-summary { min-width:0; padding:0 !important; border:0 !important; background:transparent !important; }
+.customer-profile-modal .customer-profile-tabs { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.customer-profile-modal .customer-profile-tabs button { display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:11px; white-space:normal; padding:8px 2px !important; }
+.customer-profile-modal .fiscal-modal-actions { display:flex !important; flex-direction:row !important; gap:8px; }
+.customer-profile-modal .fiscal-modal-actions button { width:auto !important; flex:1; min-width:0; font-size:12px; }
+}
+`}</style><div className="modal-header">
+          <h3>Perfil do Cliente<span className="profile-desktop-name"> - {customer.name}</span></h3>
           <button type="button" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="customer-profile-header">
