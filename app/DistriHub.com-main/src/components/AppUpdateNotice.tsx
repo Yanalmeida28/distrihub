@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
 import {prepareAppUpdate} from '../lib/appUpdateSession';
 
 export function AppUpdateNotice({expectedUserId=null}:{expectedUserId?:string|null}) {
   const [newBuild, setNewBuild] = useState('');
+  const [deferredUntil, setDeferredUntil] = useState(0);
+  useEffect(() => { if (!deferredUntil) return; const timer = window.setTimeout(() => setDeferredUntil(0), Math.max(0, deferredUntil - Date.now())); return () => window.clearTimeout(timer); }, [deferredUntil]);
   const [updating,setUpdating] = useState(false);
   const [updateError,setUpdateError] = useState('');
   const pendingUpdate = useRef(false);
@@ -44,10 +47,18 @@ export function AppUpdateNotice({expectedUserId=null}:{expectedUserId?:string|nu
     document.addEventListener('visibilitychange', onResume);
     return () => { active = false; request?.abort(); window.clearInterval(timer); window.removeEventListener('pageshow', onResume); document.removeEventListener('visibilitychange', onResume); };
   }, []);
-  if (!newBuild) return null;
-  return <aside role="status" style={{ position: 'fixed', top: 12, left: 12, right: 12, zIndex: 6000, maxWidth: 600, margin: '0 auto', padding: 14, borderRadius: 10, background: '#163c30', color: '#fff', boxShadow: '0 4px 20px #0004' }}>
-    <p style={{ margin: '0 0 10px' }}>Nova versão do DistriHub disponível. Salve o formulário antes de atualizar.</p>
+  if (!newBuild || deferredUntil) return null;
+  const defer = () => setDeferredUntil(Date.now() + 15 * 60_000);
+  return <aside role="status" style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 64px)', left: 12, right: 12, zIndex: 6000, maxWidth: 420, margin: '0 auto', padding: 12, borderRadius: 16, background: 'var(--dh-surface, #142c40)', color: 'var(--dh-text, #e8f1fb)', border: '1px solid var(--dh-border, #365b78)', boxShadow: '0 6px 24px #0003', backdropFilter: 'blur(14px)' }}>
+    <div style={{display:'flex',alignItems:'center',gap:10}}>
+      <RefreshCw size={24} style={{color:'var(--dh-blue, #3b9bed)',flexShrink:0}} aria-hidden="true"/>
+      <div style={{flex:1,minWidth:0}}><strong>Nova versão disponível</strong><p style={{margin:'3px 0',fontSize:12,color:'var(--dh-text-secondary, #9db3c8)'}}>Salve seu trabalho antes de atualizar.</p></div>
+      <button type="button" aria-label="Adiar atualização" disabled={updating} onClick={defer} style={{background:'transparent',border:0,color:'inherit',padding:8}}><X size={18}/></button>
+    </div>
     {updateError&&<p role="alert">{updateError}</p>}
-    <button type="button" className="rma-advance-btn" disabled={updating} onClick={()=>void update()}>{updating?'Confirmando acesso…':'Atualizar aplicativo'}</button>
+    <div style={{display:'flex',gap:8,marginTop:10}}>
+      <button type="button" className="rma-advance-btn" style={{flex:1}} disabled={updating} onClick={defer}>Mais tarde</button>
+      <button type="button" className="rma-advance-btn" style={{flex:1,background:'var(--dh-blue, #22649c)',color:'#fff'}} disabled={updating} onClick={()=>void update()}>{updating?'Confirmando acesso…':'Atualizar agora'}</button>
+    </div>
   </aside>;
 }
