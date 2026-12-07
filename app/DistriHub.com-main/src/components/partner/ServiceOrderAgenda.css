@@ -1,0 +1,42 @@
+.service-agenda { display: grid; gap: 16px; margin-bottom: 20px; padding: clamp(14px, 2vw, 22px); }
+.service-agenda-heading, .service-agenda-visit-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.service-agenda-heading h2 { display: flex; align-items: center; gap: 8px; font-size: 19px; }
+.service-agenda-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; align-items: end; margin: 0; }
+.service-agenda-fields label { min-width: 0; }
+.service-agenda-fields :is(input, select, textarea) { width: 100%; min-width: 0; }
+.service-agenda-wide { grid-column: 1 / -1; }
+.service-agenda-list, .service-agenda-paused { display: grid; gap: 10px; }
+.service-agenda-visit { display: grid; gap: 8px; margin: 0; overflow-wrap: anywhere; }
+.service-agenda-visit p { white-space: pre-wrap; }
+.service-agenda-visit :is(time, small) { color: var(--dh-text-secondary); }
+.service-agenda-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.service-agenda :is(button, input, select) { min-height: 44px; }
+.service-agenda-error { color: var(--dh-danger); }
+
+.service-agenda-extra-filters, .service-agenda-extra-actions { display: contents; }
+.service-agenda-quick, .service-agenda-day, .service-agenda-hour, .service-agenda-more { display: none; }
+
+@media (max-width: 640px) {
+  .service-agenda { gap: 14px; }
+  .service-agenda :is(button, input, select, textarea) { font-size: 16px; }
+  .service-agenda-heading > button { width: 100%; justify-content: center; }
+  .service-agenda-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .service-agenda-quick button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 auto; padding-inline: 10px; }
+  .service-agenda-quick [aria-pressed="true"] { border-color: var(--dh-blue); color: var(--dh-accent-text); background: var(--dh-blue-soft); }
+  .service-agenda-filter-form { padding: 10px; }
+  .service-agenda-filter-form > label { grid-row: 1; grid-column: 1 / -1; }
+  .service-agenda-extra-filters:not([data-expanded="true"]),
+  .service-agenda-apply-period:not([data-expanded="true"]) { display: none; }
+  .service-agenda-day { display: block; margin: 6px 0 8px; font-size: 14px; color: var(--dh-text-secondary); }
+  .service-agenda-day::first-letter { text-transform: uppercase; }
+  .service-agenda-full-date { display: none; }
+  .service-agenda-hour { display: block; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .service-agenda-visit-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 10px; }
+  .service-agenda-visit :is(.service-agenda-primary, .service-agenda-reschedule, .service-agenda-more) { flex: 1 1 auto; justify-content: center; }
+  .service-agenda-visit-actions[data-future="true"] .service-agenda-generate { display: none; }
+  .service-agenda-visit-actions .service-agenda-more { display: inline-flex; align-items: center; gap: 6px; }
+  .service-agenda-reschedule { order: 1; }
+  .service-agenda-more { order: 2; }
+  .service-agenda-extra-actions { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; }
+  .service-agenda-extra-actions:not([data-expanded="true"]) { display: none; }
+}

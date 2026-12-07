@@ -11,7 +11,13 @@ import { planCatalog } from '../lib/planCatalog';
 import { DeviceSessions } from './partner/DeviceSessions';
 
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
-export function AdminSaasModule({ view, initialCompanyId, onChanged, onNavigate }: { view: 'subscriptions' | 'invoices' | 'financial' | 'overview' | 'history'; initialCompanyId?: string | null; onChanged?: () => void; onNavigate?: (tab: 'assinaturas' | 'faturas' | 'suporte' | 'planos') => void }) {
+export type AdminOverviewDestination =
+  | { tab: 'assinaturas'; filter?: 'expiring' }
+  | { tab: 'faturas'; filter?: 'pending' }
+  | { tab: 'suporte'; filter?: 'pending' }
+  | { tab: 'planos' };
+
+export function AdminSaasModule({ view, initialCompanyId, initialAccessFilter = 'all', initialInvoiceFilter = 'all', onChanged, onNavigate }: { view: 'subscriptions' | 'invoices' | 'financial' | 'overview' | 'history'; initialCompanyId?: string | null; initialAccessFilter?: 'all' | 'expiring'; initialInvoiceFilter?: 'all' | 'pending'; onChanged?: () => void; onNavigate?: (destination: AdminOverviewDestination) => void }) {
   const [data, setData] = useState<SaasOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -22,9 +28,9 @@ export function AdminSaasModule({ view, initialCompanyId, onChanged, onNavigate 
   const [cancelInvoice, setCancelInvoice] = useState<string | null>(null);
   const [cancelRenewal, setCancelRenewal] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [accessFilter, setAccessFilter] = useState('all');
+  const [accessFilter, setAccessFilter] = useState<string>(initialAccessFilter);
   const [planFilter, setPlanFilter] = useState('all');
-  const [invoiceFilter, setInvoiceFilter] = useState('all');
+  const [invoiceFilter, setInvoiceFilter] = useState<string>(initialInvoiceFilter);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [message, setMessage] = useState<string | null>(null);
@@ -104,12 +110,21 @@ export function AdminSaasModule({ view, initialCompanyId, onChanged, onNavigate 
     {data && view === 'overview' && <>
       <div className="admin-financial-kpis">{[
         ['Empresas cadastradas', subscriptions.length], ['Acesso liberado', subscriptions.filter(s => s.can_access).length],
-        ['Acesso bloqueado', subscriptions.filter(s => !s.can_access).length], ['Vencimentos em 7 dias', expiring.length],
-        ['Cobranças pendentes', invoices.filter(i => i.status === 'pending').length], ['Receita recorrente prevista', money.format(recurringRevenue(subscriptions))],
-      ].map(([label, value]) => <div className="admin-financial-kpi" key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-      <div className="subscription-actions admin-overview-actions"><button className="rma-advance-btn" onClick={() => onNavigate?.('assinaturas')}>Gerenciar acessos</button><button className="rma-advance-btn" onClick={() => onNavigate?.('faturas')}>Consultar cobranças</button><button className="rma-advance-btn" onClick={() => onNavigate?.('suporte')}>Abrir suporte</button><button className="rma-advance-btn" onClick={() => onNavigate?.('planos')}>Solicitações de plano</button></div>
+        ['Acesso bloqueado', subscriptions.filter(s => !s.can_access).length],
+      ].map(([label, value]) => <div className="admin-financial-kpi" key={label}><small>{label}</small><strong>{value}</strong></div>)}
+        <button type="button" className="admin-financial-kpi admin-overview-shortcut" onClick={() => onNavigate?.({ tab: 'assinaturas', filter: 'expiring' })}>
+          <small>Vencimentos em 7 dias</small><strong>{expiring.length}</strong>
+        </button>
+        <button type="button" className="admin-financial-kpi admin-overview-shortcut" onClick={() => onNavigate?.({ tab: 'faturas', filter: 'pending' })}>
+          <small>Cobranças pendentes</small><strong>{invoices.filter(invoice => invoice.status === 'pending').length}</strong>
+        </button>
+        <div className="admin-financial-kpi"><small>Receita recorrente prevista</small><strong>{money.format(recurringRevenue(subscriptions))}</strong></div>
+      </div>
+      <div className="subscription-actions admin-overview-actions"><button className="rma-advance-btn" onClick={() => onNavigate?.({ tab: 'assinaturas' })}>Gerenciar acessos</button><button className="rma-advance-btn" onClick={() => onNavigate?.({ tab: 'faturas' })}>Consultar cobranças</button><button className="rma-advance-btn" onClick={() => onNavigate?.({ tab: 'suporte' })}>Abrir suporte</button><button className="rma-advance-btn" onClick={() => onNavigate?.({ tab: 'planos' })}>Solicitações de plano</button></div>
       <AdminManagementCharts data={data} />
-      <AdminPendingSummary version={summaryVersion} />
+      <AdminPendingSummary version={summaryVersion}
+        onSupport={() => onNavigate?.({ tab: 'suporte', filter: 'pending' })}
+        onPlans={() => onNavigate?.({ tab: 'planos' })} />
       <h4>Acessos que vencem nos próximos 7 dias</h4>
       <div className="admin-overview-list">{expiring.map(s => <div className="module-card" key={s.company_id}><strong>{s.company_name}</strong><p>{accessExplanation(s)} · até {date(accessDeadline(s))}</p><button className="rma-advance-btn" disabled={busy || loading} onClick={() => edit(s)}>Gerenciar</button></div>)}</div>
       {!expiring.length && <p>Nenhum vencimento nos próximos 7 dias.</p>}

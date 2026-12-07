@@ -1,8 +1,8 @@
 import type { ReceiptDetails } from '../../lib/salePrint';
 import { checklistItems, checklistResults, checklistComplete as isChecklistComplete, checklistText, readChecklist, validChecklistResult, type Checklist } from '../../lib/serviceChecklist';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Camera,
+  CalendarDays, Camera,
   Ban, CircleDollarSign, Copy, FileDown, Pencil, Printer,
   ClipboardList,
   ImagePlus,
@@ -25,11 +25,14 @@ import type {
 import { supabase } from '../../lib/supabase';
 import { useSessionDraftState } from '../../hooks/useSessionDraft';
 import { OperationAttempts, pendingPhotos, type OperationAttempt } from '../../lib/operationAttempts';
-import { ServiceOrderRejected, createServiceOrder, serviceOrderStatusLabels, servicePartPrice, uploadServicePhotos, type ServiceOrderPayload } from '../../lib/serviceOrders';
+import { ServiceOrderRejected, createServiceOrder, serviceOrderStatusLabels, servicePartPrice, uploadServicePhotos, type ServiceOrderPayload, type ServiceScheduleVisit } from '../../lib/serviceOrders';
 import { ServiceOrderDetails, type ServiceOrderCostAccess } from './ServiceOrderDetails';
 import { ActionsMenu } from './SaleActionsMenu';
 import './ServiceOrdersModule.css';
 import { printServiceOrder } from '../../lib/serviceOrderPrint';
+import type { AgendaVisit } from './ServiceOrderAgenda';
+
+const ServiceOrderAgenda = lazy(() => import('./ServiceOrderAgenda').then(module => ({ default: module.ServiceOrderAgenda })));
 
 type Props = {
   userId?: string;
@@ -136,6 +139,8 @@ function ServiceOrdersContent({
     }
   }
 
+  const [showAgenda, setShowAgenda] = useState(false);
+  const [scheduledVisit, setScheduledVisit] = useSessionDraftState<ServiceScheduleVisit | null>('service-order:scheduled-visit', null);
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [open, setOpen] = useSessionDraftState('service-order:open', false);
   const [saving, setSaving] = useState(false);
@@ -269,6 +274,7 @@ function ServiceOrdersContent({
   const checklistLabels = checklistItems(equipmentType);
   const checklistComplete = isChecklistComplete(equipmentType, preRepairChecklist);
   function restorePayload(payload: ServiceOrderPayload) {
+    setScheduledVisit(payload.schedule_visit ?? null);
     setCustomerId(payload.manual_customer ? manualCustomerOption : payload.customer_id ?? '');
     setManualCustomerName(payload.manual_customer?.name ?? '');
     setManualCustomerEmail(payload.manual_customer?.email ?? '');
@@ -434,6 +440,7 @@ function ServiceOrdersContent({
 
     setOpen(false);
     setDuplicatedFrom('');
+    setScheduledVisit(null);
     setCustomerId('');
     setManualCustomerName('');
     setManualCustomerEmail('');
@@ -503,6 +510,31 @@ function ServiceOrdersContent({
       exportLock.current = false;
       if (mounted.current) setExportingOrder(null);
     }
+  }
+
+  function startScheduledOrder(visit: AgendaVisit) {
+    if (open || pendingAttempt || saveLock.current || photoLock.current) return;
+    if (!branchCustomers.some(customer => customer.id === visit.customer_id)) {
+      throw new Error('O cliente deste agendamento não está mais disponível nesta filial.');
+    }
+    resetForm();
+    setCustomerId(visit.customer_id);
+    setIdentification(visit.equipment);
+    setNotes(visit.description);
+    setScheduledVisit({ schedule_id: visit.schedule_id, original_day: visit.original_day });
+    setDetails(null);
+    setShowAgenda(false);
+    setOpen(true);
+  }
+
+  async function openScheduledOrder(orderId: string) {
+    if (!supabase) throw new Error('Serviço indisponível.');
+    const { data, error } = await supabase.from('service_orders').select('*').eq('id', orderId)
+      .eq('user_id', userId ?? '').eq('branch_id', selectedBranchId ?? '').single();
+    if (error || !data) throw new Error('Não foi possível abrir a OS vinculada a esta visita.');
+    if (!mounted.current) return;
+    openOrder(data as ServiceOrder, 'view');
+    setShowAgenda(false);
   }
 
   function duplicateOrder(order: ServiceOrder) {
@@ -640,6 +672,7 @@ function ServiceOrdersContent({
         segment, equipment_type: equipmentType,
         identification, serial, accessories, condition, damage,
         draft_notes: notes,
+        ...(scheduledVisit ? { schedule_visit: scheduledVisit } : {}),
         ...(pendingAttempt ? (pendingAttempt.payload.warranty_terms !== undefined ? { warranty_terms: pendingAttempt.payload.warranty_terms } : {}) : { warranty_terms: warrantyTerms ?? '' }),
         notes: pendingAttempt?.payload.notes ?? notes.trim() + '\n\n' + checklistText(equipmentType, preRepairChecklist, 'entrada') + '\nCliente ciente das condições de entrada: sim.',
         labor_total: Math.round(Number(labor || 0) * 100) / 100,
@@ -683,10 +716,22 @@ function ServiceOrdersContent({
             {branch && <p>{branch.name}</p>}
           </div>
         </div>
-        <button type="button" className="partner-primary-btn" disabled={!selectedBranchId} onClick={() => setOpen(true)}>
-          <Plus size={18} aria-hidden="true" /> Nova OS
-        </button>
+        <div className="service-orders-header-actions">
+          <button type="button" className="rma-advance-btn" disabled={!selectedBranchId} aria-expanded={showAgenda}
+            onClick={() => setShowAgenda(value => !value)}>
+            <CalendarDays size={18} aria-hidden="true" /> {showAgenda ? 'Fechar agenda' : 'Agenda'}
+          </button>
+          <button type="button" className="partner-primary-btn" disabled={!selectedBranchId} onClick={() => setOpen(true)}>
+            <Plus size={18} aria-hidden="true" /> Nova OS
+          </button>
+        </div>
       </header>
+
+      {showAgenda && selectedBranchId && <Suspense fallback={<p role="status">Carregando agenda…</p>}>
+        <ServiceOrderAgenda active={isActive} branchId={selectedBranchId} customers={branchCustomers}
+          canStartOrder={!open && !pendingAttempt && !saving && !preparingPhotos}
+          onStartOrder={startScheduledOrder} onOpenOrder={openScheduledOrder} />
+      </Suspense>}
 
       {selectedBranchId && !loadingOrders && !loadError && orders.length > 0 && (
         <dl className="service-orders-summary">
@@ -749,6 +794,7 @@ function ServiceOrdersContent({
             marginBottom: 24,
           }}
         >
+          {scheduledVisit && <p role="status">OS vinculada a um agendamento. Revise os dados e complete a vistoria antes de salvar.</p>}
           {duplicatedFrom && <p role="status">Dados da OS #{duplicatedFrom} preenchidos. Revise o atendimento e faça a nova vistoria antes de salvar.</p>}
           <fieldset disabled={saving || preparingPhotos} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div
@@ -796,6 +842,7 @@ function ServiceOrdersContent({
               <span style={{ color: 'var(--dh-text)' }}>Cliente</span>
               <select
                 value={customerId}
+                disabled={!!scheduledVisit}
                 onChange={(event) => setCustomerId(event.target.value)}
                 style={{ ...orderInputStyle, WebkitAppearance: 'none', appearance: 'none' }}
               >

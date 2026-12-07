@@ -116,7 +116,10 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
     branches: [], salespeople: [], suppliers: [], categories: [], products: [], movements: [], sales: [], customers: [], rmas: [], invoices: [], orders: [] };
   const cadastroNavigation = {};
   vm.runInNewContext(compile(await read('lib/cadastrosNavigation.ts')), { exports: cadastroNavigation });
+  const mobileNavigation = {};
+  vm.runInNewContext(compile(await read('components/PartnerMobileNavigation.tsx')), { exports: mobileNavigation, require });
   const dependencies = {
+    './PartnerMobileNavigation': mobileNavigation,
     './ModuleBoundary': { ModuleBoundary: ({ children }) => children },
     '../hooks/usePartnerData': { usePartnerData: value => { calls.push(['data', value]); return partner; } },
     '../hooks/useDeviceHeartbeat': { useDeviceHeartbeat: value => { calls.push(['device', value]); return device; } },
@@ -228,6 +231,28 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
     await act(async () => renderer.update(React.createElement(exports.PartnerPanel, unlockedProps)));
     assert.deepEqual(groupLabels(), [['Operação', ['Cadastros']], ['Apoio', ['Suporte', 'Ajuda', 'Sincronizar']]]);
     assert.equal(title(), 'Cadastros');
+    const bottomNav = () => renderer.root.findByProps({ 'aria-label': 'Navegação principal' });
+    const bottomButton = label => bottomNav().findAllByType('button')
+      .find(button => button.findByType('span').children.includes(label));
+    assert.deepEqual(bottomNav().findAllByType('button').map(button => button.findByType('span').children[0]),
+      ['Cadastros', 'Gestão', 'Vender', 'Catálogo', 'Ajustes']);
+    assert.equal(bottomButton('Vender').props.disabled, true);
+    await act(async () => bottomButton('Cadastros').props.onClick());
+    assert.equal(bottomButton('Cadastros').props['aria-expanded'], true);
+    const mobileSections = () => renderer.root.findByProps({ id: 'partner-mobile-sections' });
+    const mobileItem = label => mobileSections().findAllByType('button')
+      .find(button => button.findByType('strong').children.includes(label));
+    assert.ok(mobileItem('Produtos e serviços'));
+    assert.ok(mobileItem('Categorias'));
+    await act(async () => bottomButton('Gestão').props.onClick());
+    assert.equal(mobileItem('Controle de caixa'), undefined);
+    await act(async () => bottomButton('Catálogo').props.onClick());
+    assert.equal(mobileItem('Pedidos do catálogo'), undefined);
+    await act(async () => bottomButton('Ajustes').props.onClick());
+    assert.ok(mobileItem('Suporte'));
+    assert.ok(mobileItem('Ajuda'));
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Voltar' }).props.onClick());
+    assert.equal(renderer.root.findAllByProps({ id: 'partner-mobile-sections' }).length, 0);
     assert.equal(nav().findByProps({ 'aria-label': 'Cadastros' }).props['aria-current'], 'page');
     assert.equal(nav().findByProps({ 'aria-label': 'Suporte' }).findByProps({ 'data-unread': 3 }).type, 'span');
     await act(async () => renderer.root.findByProps({ 'aria-label': 'Menu' }).props.onClick());

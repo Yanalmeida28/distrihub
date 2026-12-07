@@ -385,7 +385,7 @@ select option:hover, select option:checked { background: var(--panel-theme-borde
 .partner-panel .pdv-checkout-layout .pdv-checkout-btn { width: 100%; min-width: 0; min-height: 44px; white-space: normal; }
 .partner-panel .pdv-checkout-layout .pdv-right .pdv-search-results { top: calc(100% + 6px); bottom: auto; max-height: 220px; }
 .partner-panel .pdv-workspace { gap: 10px; }
-.partner-panel .pdv-workspace > .pdv-subtabs { margin-bottom: 0; }
+.partner-panel .pdv-workspace > .pdv-heading-row > .pdv-subtabs { margin-bottom: 0; }
 @media (max-width: 1000px) {
   .partner-panel .pdv-layout.pdv-checkout-layout,
   .partner-panel .pdv-layout.pdv-presale-layout { grid-template-columns: minmax(0, 1fr); }
@@ -1353,11 +1353,7 @@ select option:hover, select option:checked { background: var(--panel-theme-borde
 @media (max-width: 620px) { .customer-list-table { min-width: 0; font-size: 11px; }.customer-list-table th, .customer-list-table td { padding: 8px 5px; }.customer-list-table .customer-col-name { width: 28%; }.customer-list-table .customer-col-document { width: 17%; }.customer-list-table .customer-col-phone { width: 17%; }.customer-list-table .customer-col-location { width: 19%; }.customer-list-table .customer-col-birthday { width: 11%; }.customer-list-table .customer-col-actions { width: 8%; }.product-actions-popover { right: 0; width: min(220px, calc(100vw - 48px)); }.customer-actions-popover { width: min(245px, calc(100vw - 48px)); }.product-edit-modal { max-height: calc(100vh - 16px); }.product-edit-body { padding: 16px; }.product-edit-footer { padding: 12px; }.product-edit-footer button { flex: 1; min-height: 42px; } }
 .admin-panel { background: var(--panel-theme-surface, #102638); color: var(--panel-theme-text, #edf5fc); }
 .admin-panel .admin-header { background: #0F2747; border-bottom-color: #0F2747; }
-.admin-panel .partner-header-inner { color: #FFFFFF; }
-.admin-panel .partner-back-btn { color: #FFFFFF; background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25); }
-.admin-panel .partner-back-btn:hover { color: #FFFFFF; background: rgba(255,255,255,.18); }
-.admin-panel .partner-title h2 { color: #FFFFFF; }.admin-panel .partner-title p { color: #DBEAFE; }
-.admin-panel .partner-loading { color: #DBEAFE; }.admin-load-error { color: #fda4af; font-size: 12px; font-weight: 600; }.admin-header .admin-load-error { margin-left: auto; color: #FECACA; }.admin-load-error-panel { margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--panel-theme-border, #29465f); border-radius: 7px; background: var(--panel-theme-surface, #102638); }
+.admin-load-error { color: var(--panel-theme-danger, #fda4af); font-size: 12px; font-weight: 600; }.admin-header .admin-load-error { color: var(--panel-theme-danger, #fecaca); }.admin-load-error-panel { margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--panel-theme-border, #29465f); border-radius: 7px; background: var(--panel-theme-surface, #102638); }
 .admin-panel .partner-tabs { border-bottom-color: var(--panel-theme-border, #29465f); }.admin-panel .partner-tab { color: var(--panel-theme-secondary, #adc2d6); }.admin-panel .partner-tab:hover { color: var(--panel-theme-text, #edf5fc); }.admin-panel .partner-tab.active { color: var(--panel-theme-accent, #7bc8ff); border-color: #2563EB; }
 .admin-panel .module-header h3, .admin-panel .module-header p, .admin-panel .report-section-title { color: var(--panel-theme-text, #edf5fc); }.admin-panel .module-header p { color: var(--panel-theme-secondary, #adc2d6); }
 .admin-panel .admin-client-summary { color: var(--panel-theme-secondary, #adc2d6); }.admin-panel .admin-client-summary strong { color: var(--panel-theme-text, #edf5fc); }
@@ -2599,8 +2595,8 @@ html, body {
 .sales-history-id { display: block; color: var(--dh-text-secondary); }
 @media (min-width: 1001px) {
   .partner-pdv-mode .sidebar-main-inner { padding: 8px 12px; }
-  .partner-pdv-mode .pdv-workspace > .module-header { margin: 0; padding-bottom: 0; }
-  .partner-pdv-mode .pdv-workspace > .module-header h3 { font-size: 18px; }
+  .partner-pdv-mode .pdv-workspace > .pdv-heading-row > .module-header { margin: 0; padding-bottom: 0; }
+  .partner-pdv-mode .pdv-workspace > .pdv-heading-row > .module-header h3 { font-size: 18px; }
   .partner-pdv-mode .pdv-subtab { padding: 7px 14px; }
   .partner-pdv-mode .pdv-search-results { max-height: min(180px, 28vh); }
 }
@@ -2952,15 +2948,24 @@ html, body {
 :root { color-scheme: dark; --dh-bg: #091724; --dh-surface: #102638; --dh-text: #edf5fc; --dh-text-secondary: #adc2d6; --dh-border: #29465f; --dh-blue: #3193e5; --dh-blue-hover: #287bc1; --dh-blue-soft: #132f4d; --dh-blue-soft-strong: #173b58; --dh-accent-text: #7bc8ff; --dh-on-primary: #071724; --dh-on-primary-hover: #fff; --dh-success: #4ade80; --dh-success-bg: #12382d; --dh-danger: #fda4af; --dh-danger-bg: #351c2e; --dh-warning: #fbbf24; --dh-warning-bg: #342b1b; }
 body, .app-shell { background: var(--panel-theme-background, #091724); color: var(--panel-theme-text, #edf5fc); }
 .partner-panel, .admin-panel, .hub-page, .auth-page, .super-admin-gate { background: var(--panel-theme-background, #091724); color: var(--panel-theme-text, #edf5fc); }
-.admin-panel .admin-header { background: linear-gradient(110deg, var(--panel-theme-background, #0b1d31), #123b61); border-bottom: 2px solid #3193e5; }
+.admin-panel .admin-header { background: linear-gradient(110deg, var(--panel-theme-surface, #102638), var(--panel-theme-raised, #17354d)); border-bottom: 2px solid #3193e5; }
 .admin-panel .partner-tabs { background: var(--panel-theme-surface, #102638); border: 1px solid var(--panel-theme-border, #29465f); border-radius: 12px; padding: 8px; gap: 7px; }
 .admin-panel .partner-tab.active { color: var(--panel-theme-accent, #a8daff); background: var(--panel-theme-raised, #173b58); border-color: #3193e5; border-radius: 8px; }
 .admin-panel .admin-financial-kpi { background: linear-gradient(135deg, var(--panel-theme-surface, #102638), var(--panel-theme-raised, #132f4d)); border: 1px solid var(--panel-theme-border, #29465f); border-top: 3px solid #3193e5; border-radius: 12px; }
 .admin-panel .admin-financial-kpi:nth-child(even) { border-top-color: #22c55e; }
+.admin-panel .admin-overview-shortcut { position: relative; padding-inline-end: 34px; text-align: start; }
+.admin-panel .admin-overview-shortcut::after { content: ''; position: absolute; inset-block-start: 18px; inset-inline-end: 16px; width: 8px; height: 8px; border: solid var(--panel-theme-accent); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.admin-panel .admin-overview-shortcut:hover { border-color: var(--panel-theme-accent); }
+.admin-panel .admin-overview-shortcut:focus-visible { outline: 2px solid var(--panel-theme-accent); outline-offset: 2px; }
 .admin-panel .admin-financial-kpi strong { color: var(--panel-theme-accent, #7bc8ff); }
-.admin-panel .admin-financial-kpi:nth-child(even) strong { color: #4ade80; }
+.admin-panel .admin-financial-kpi:nth-child(even) strong { color: var(--panel-theme-success, #4ade80); }
 .admin-panel .admin-save-actions { background: var(--panel-theme-surface, #102638); border-top-color: var(--panel-theme-border, #29465f); }
-.admin-panel .admin-editor-error { color: #fda4af; }
+.admin-panel :is(.admin-editor-error, .super-admin-gate-error) { color: var(--panel-theme-danger, #fda4af); }
+.admin-panel .super-admin-change-success { color: var(--panel-theme-success, #4ade80); }
+.admin-panel[data-panel-theme="white"] .admin-access-badge.allowed,
+.admin-panel[data-panel-theme="white"] .admin-feedback-success { color: var(--panel-theme-success); background: var(--dh-success-bg); }
+.admin-panel[data-panel-theme="white"] .admin-access-badge.blocked,
+.admin-panel[data-panel-theme="white"] .admin-feedback-error { color: var(--panel-theme-danger); background: var(--dh-danger-bg); }
 .admin-panel .admin-plan-badge, .admin-panel .admin-access-badge { display: inline-flex; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .admin-panel .admin-plan-badge { color: var(--panel-theme-accent, #7bc8ff); background: var(--panel-theme-raised, #173b58); text-transform: capitalize; }
 .admin-panel .admin-access-badge.allowed { color: #4ade80; background: #12382d; }
@@ -3012,6 +3017,20 @@ body, .app-shell { background: var(--panel-theme-background, #091724); color: va
 .admin-panel .partner-tab { padding: 10px 14px; font-size: 13px; }
 .admin-panel .partner-content { min-width: 0; }
 .admin-panel .partner-title { min-width: 0; overflow-wrap: anywhere; }
+.admin-theme-picker { display: grid; gap: 6px; margin-inline-start: auto; color: var(--panel-theme-text); font-size: 13px; font-weight: 600; }
+.admin-theme-picker > span { display: flex; align-items: center; gap: 7px; }
+.admin-theme-picker select {
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--panel-theme-surface);
+  color: var(--panel-theme-text);
+  border: 1px solid var(--panel-theme-border);
+  border-radius: 8px;
+}
+.admin-theme-picker select:focus-visible { outline: 2px solid var(--panel-theme-accent); outline-offset: 2px; }
+@media (max-width: 620px) {
+  .admin-theme-picker { margin-inline-start: 0; }
+}
 @media (max-width: 620px) {
   .admin-panel .partner-tabs { flex-wrap: nowrap; }
   .admin-panel .partner-tab { flex-shrink: 0; font-size: 12px; }
@@ -4044,7 +4063,7 @@ body, .app-shell { background: var(--panel-theme-background, #091724); color: va
   .partner-panel .personalization-module .personalization-savebar { grid-template-columns: minmax(0, 1fr); }
 }
 /* Keep cash context and long operator names inside the PDV toolbar. */
-.partner-panel .pdv-workspace > .pdv-subtabs { flex-wrap: wrap !important; overflow: visible !important; min-width: 0; }
+.partner-panel .pdv-workspace > .pdv-heading-row > .pdv-subtabs { flex-wrap: wrap !important; overflow: visible !important; min-width: 0; }
 .partner-panel .pdv-workspace .pdv-subtabs > .pdv-cash-context { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0; padding: 12px; border: 1px solid var(--dh-border); border-radius: 8px; background: var(--dh-surface); }
 .partner-panel .pdv-workspace .pdv-subtabs > .pdv-cash-context > span { flex: 1 1 220px; max-width: 100%; overflow-wrap: anywhere; }
 .partner-panel .pdv-workspace .pdv-cash-context > button { flex: 0 1 auto; min-width: 0; max-width: 100%; min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; }

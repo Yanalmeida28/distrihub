@@ -37,7 +37,7 @@ export function AdminActivityModule({ subscriptions }: { subscriptions: SaasSubs
   </>;
 }
 
-export function AdminPendingSummary({ version = 0 }: { version?: number }) {
+export function AdminPendingSummary({ version = 0, onSupport, onPlans }: { version?: number; onSupport?: () => void; onPlans?: () => void }) {
   const [summary, setSummary] = useState<{ support: number; plans: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -49,5 +49,14 @@ export function AdminPendingSummary({ version = 0 }: { version?: number }) {
     });
     return () => { active = false; };
   }, [version]);
-  return error ? <p role="alert" className="admin-feedback admin-feedback-error">Pendências: {error}</p> : <div className="admin-financial-kpis"><div className="admin-financial-kpi"><small>Atendimentos aguardando resposta</small><strong>{summary?.support ?? '…'}</strong></div><div className="admin-financial-kpi"><small>Solicitações de plano pendentes</small><strong>{summary?.plans ?? '…'}</strong></div></div>;
+  return error ? <p role="alert" className="admin-feedback admin-feedback-error">Pendências: {error}</p> : (
+    <div className="admin-financial-kpis">
+      <button type="button" className="admin-financial-kpi admin-overview-shortcut" onClick={onSupport}>
+        <small>Conversas do chat aguardando resposta</small><strong>{summary?.support ?? '…'}</strong>
+      </button>
+      <button type="button" className="admin-financial-kpi admin-overview-shortcut" onClick={onPlans}>
+        <small>Solicitações de plano pendentes</small><strong>{summary?.plans ?? '…'}</strong>
+      </button>
+    </div>
+  );
 }

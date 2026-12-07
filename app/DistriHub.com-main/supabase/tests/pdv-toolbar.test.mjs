@@ -135,16 +135,26 @@ test('mobile shortcuts navigate and focus without submitting or changing the sal
     }) });
   });
   const shortcuts = () => renderer.root.findByProps({ 'aria-label': 'Atalhos da venda' }).findAllByType('button');
-  assert.equal(shortcuts().length, 4);
-  assert.equal(shortcuts()[3].props.disabled, true);
+  const layout = () => renderer.root.findByProps({ className: 'pdv-layout pdv-checkout-layout' });
+  const [searchShortcut] = shortcuts();
+  assert.equal(shortcuts().length, 3);
+  assert.equal(shortcuts()[2].props.disabled, true);
+  assert.equal(layout().props['data-mobile-search'], false);
+  assert.equal(searchShortcut.props['aria-expanded'], false);
   await act(async () => shortcuts()[0].props.onClick());
   assert.deepEqual(visits.map(visit => visit[0]), ['scroll', 'focus']);
+  assert.equal(layout().props['data-mobile-search'], true);
+  assert.equal(searchShortcut.props['aria-expanded'], true);
+  await act(async () => renderer.root.findByProps({ 'aria-label': 'Fechar busca' }).props.onClick());
+  assert.equal(layout().props['data-mobile-search'], false);
+  await act(async () => searchShortcut.props.onClick());
   await act(async () => renderer.root.findByProps({ className: 'pdv-product-card' }).props.onClick());
-  assert.equal(shortcuts()[3].props.disabled, false);
-  assert.ok(shortcuts()[3].findByType('strong').children.join('').includes('100,00'));
+  assert.equal(layout().props['data-mobile-search'], false);
+  assert.equal(shortcuts()[2].props.disabled, false);
+  assert.ok(shortcuts()[2].findByType('strong').children.join('').includes('100,00'));
   visits.length = 0;
+  await act(async () => shortcuts()[1].props.onClick());
   await act(async () => shortcuts()[2].props.onClick());
-  await act(async () => shortcuts()[3].props.onClick());
   assert.deepEqual(visits.map(visit => visit[1]), [
     'Carrinho', 'Carrinho', 'Pagamento e entrega', 'Pagamento e entrega',
   ]);

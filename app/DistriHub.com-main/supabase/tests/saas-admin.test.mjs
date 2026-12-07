@@ -28,10 +28,10 @@ const company = (changes = {}) => ({
   billing_mode: 'paid', full_access: false, can_access: true, auto_renew: false, monthly_amount: 49.90,
   paid_until: '2030-01-01T00:00:00Z', admin_access_until: null, trial_ends_at: '2020-01-01T00:00:00Z', features: ['pdv'], ...changes,
 });
-async function harness({ subscriptions = [company()], mutation, initialCompanyId, branchRequests = [] } = {}) {
-  const calls = []; let changed = 0;
+async function harness({ subscriptions = [company()], mutation, initialCompanyId, branchRequests = [], invoices = [], view = 'subscriptions', initialAccessFilter, initialInvoiceFilter } = {}) {
+  const calls = []; const destinations = []; let changed = 0;
   const client = { rpc: async (name, args) => {
-    if (name === 'get_saas_admin_overview') return { data: { subscriptions, invoices: [], jobs: [], branch_requests: branchRequests } };
+    if (name === 'get_saas_admin_overview') return { data: { subscriptions, invoices, jobs: [], branch_requests: branchRequests } };
     calls.push({ name, args });
     return mutation ? mutation(name, args) : { data: { can_access: args.p_status !== 'suspended' } };
   } };
@@ -44,15 +44,18 @@ async function harness({ subscriptions = [company()], mutation, initialCompanyId
     if (name === '../lib/saasAdminControls') return helpers;
     if (name === '../lib/adminOverview') return overview;
     if (name === './AdminResponsiveTable') return responsive;
-    if (name === './AdminActivityModule') return {};
+    if (name === './AdminActivityModule') return { AdminPendingSummary: ({ onSupport, onPlans }) => React.createElement(React.Fragment, null,
+      React.createElement('button', { onClick: onSupport }, 'Conversas aguardando'),
+      React.createElement('button', { onClick: onPlans }, 'Planos pendentes')) };
     if (name === './AdminManagementCharts') return { AdminManagementCharts: () => null };
     if (name === '../utils') return { money: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }) };
     return require(name);
   } });
   await act(async () => { renderer = TestRenderer.create(React.createElement(exports.AdminSaasModule, {
-    view: 'subscriptions', initialCompanyId, onChanged: () => changed++,
+    view, initialCompanyId, initialAccessFilter, initialInvoiceFilter, onChanged: () => changed++,
+    onNavigate: destination => destinations.push({ ...destination }),
   })); });
-  return { calls, get changed() { return changed; } };
+  return { calls, destinations, get changed() { return changed; } };
 }
 const button = label => renderer.root.findAllByType('button').find(node => node.children.join('') === label);
 const field = (label, type) => renderer.root.findAllByType('label').find(node => node.children[0] === label).findByType(type);
@@ -183,4 +186,45 @@ test('revisão de solicitação vincula decisão ao pedido e à quantidade mostr
   assert.ok(button('Aprovar solicitação e preparar cobrança'));
   await reason(); await submit();
   assert.equal(h.calls[0].args.p_request_id, 'request-1'); assert.equal(h.calls[0].args.p_extra_branches, 2);
+});
+
+test('os cartões da Visão geral direcionam para as pendências correspondentes', async () => {
+  const h = await harness({ view: 'overview' });
+  for (const card of renderer.root.findAllByProps({ className: 'admin-financial-kpi admin-overview-shortcut' })) {
+    await act(async () => card.props.onClick());
+  }
+  await act(async () => button('Conversas aguardando').props.onClick());
+  await act(async () => button('Planos pendentes').props.onClick());
+  assert.deepEqual(h.destinations, [
+    { tab: 'assinaturas', filter: 'expiring' },
+    { tab: 'faturas', filter: 'pending' },
+    { tab: 'suporte', filter: 'pending' },
+    { tab: 'planos' },
+  ]);
+  assert.equal(h.calls.length, 0);
+});
+
+test('a lista de acessos aplica o filtro de vencimento desde a abertura', async () => {
+  const dueTomorrow = new Date(Date.now() + 86400000).toISOString();
+  await harness({ initialAccessFilter: 'expiring', subscriptions: [
+    company(), company({ company_id: 'other', company_name: 'Empresa B', paid_until: dueTomorrow }),
+  ] });
+  assert.equal(field('Mostrar', 'select').props.value, 'expiring');
+  const rows = renderer.root.findByType('tbody').findAllByType('tr');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].findAllByType('td')[0].children[0], 'Empresa B');
+});
+
+test('a lista de faturas abre somente com cobranças pendentes e permite limpar o filtro', async () => {
+  await harness({ view: 'invoices', initialInvoiceFilter: 'pending', invoices: [
+    { id: 'pending-invoice', company_name: 'Empresa B', status: 'pending', amount: 50 },
+    { id: 'paid-invoice', company_name: 'Empresa A', status: 'paid', amount: 50 },
+  ] });
+  const status = field('Status', 'select');
+  assert.equal(status.props.value, 'pending');
+  const rows = () => renderer.root.findByType('tbody').findAllByType('tr');
+  assert.equal(rows().length, 1);
+  assert.equal(rows()[0].findAllByType('td')[0].children[0], 'Empresa B');
+  await act(async () => status.props.onChange({ target: { value: 'all' } }));
+  assert.equal(rows().length, 2);
 });

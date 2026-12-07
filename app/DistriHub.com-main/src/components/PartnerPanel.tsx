@@ -1,3 +1,5 @@
+import { PartnerMobileMenu, PartnerMobileNavigation, type PartnerMobileDestination, type PartnerMobileItem, type PartnerMobileSection } from './PartnerMobileNavigation';
+import type { SubTab as CadastroSubTab } from './partner/CadastrosModule';
 import { OfflineTerminal, type OfflineSale } from './partner/OfflineTerminal';
 import { usePriceLists } from '../hooks/usePriceLists';
 import { PriceListsModule } from './partner/PriceListsModule';
@@ -29,7 +31,7 @@ import {
   UserCheck,
   Lock,
   RefreshCw,
-  BookOpen,
+  BookOpen, Tag, Users, Layers, Building2, LogOut,
 } from 'lucide-react';
 
 import type { User } from '@supabase/supabase-js';
@@ -265,6 +267,25 @@ const sidebarMenuGroups = [
 ] satisfies { title: string; tabs: Tab[] }[];
 const mobileMenuLabels: Partial<Record<Tab, string>> = { entregas: 'Entregas', rma: 'RMA' };
 
+const mobileSections = [
+  { id: 'cadastros', label: 'Cadastros', icon: Boxes },
+  { id: 'gestao', label: 'Gestão', icon: BarChart3 },
+  { id: 'vender', label: 'Vender', icon: ShoppingCart },
+  { id: 'catalogo', label: 'Catálogo', icon: Store },
+  { id: 'ajustes', label: 'Ajustes', icon: Settings },
+] satisfies readonly PartnerMobileDestination[];
+
+const mobileModuleLabels: Partial<Record<Tab, string>> = {
+  caixa: 'Controle de caixa', historico: 'Histórico de vendas', rma: 'Devoluções e RMA',
+};
+
+const mobileTabSections: Record<Tab, PartnerMobileSection> = {
+  cadastros: 'cadastros', pdv: 'vender', 'white-label': 'catalogo',
+  caixa: 'gestao', pedidos: 'gestao', os: 'gestao', historico: 'gestao', fiscal: 'gestao',
+  administrativo: 'gestao', financeiro: 'gestao', rma: 'gestao', relatorios: 'gestao', entregas: 'gestao',
+  configuracoes: 'ajustes', suporte: 'ajustes', atendimento: 'ajustes',
+};
+
 function subscribeToMobileMenu(onChange: () => void) {
   const query = typeof window === 'undefined' ? undefined : window.matchMedia?.(MOBILE_MENU_QUERY);
   query?.addEventListener('change', onChange);
@@ -368,6 +389,12 @@ export function PartnerPanel({
   const mobileTabHistory = useRef<Tab[]>([]);
   const mobileMenu = useSyncExternalStore(subscribeToMobileMenu, isMobileMenu, () => false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [mobileDirectory, setMobileDirectory] = useState<PartnerMobileSection | null>(null);
+  const [cadastroShortcut, setCadastroShortcut] = useState<CadastroSubTab>();
+  const clearCadastroShortcut = useCallback(() => setCadastroShortcut(undefined), []);
+  const [catalogOrdersShortcut, setCatalogOrdersShortcut] = useState(false);
+  const mobileReturnDirectory = useRef<PartnerMobileSection | null>(null);
+
   const [offlineManagementScope, setOfflineManagementScope] = useState<string | null>(null);
   const [legacySupportOpen, setLegacySupportOpen] = useState(false);
   const [switchingBranch, setSwitchingBranch] = useState(false);
@@ -501,11 +528,19 @@ export function PartnerPanel({
     catch { /* Storage does not change account authorization. */ }
   }, [identity, isEmployeeRestricted, operatorScope, selectedBranchId]);
 
-  const checkoutCash = useCheckoutCash(effectiveBranchId, pinOperator?.id ?? null, pinOperator?.pin ?? null, activeSalesperson?.name ?? 'Proprietário / Administrador', operatorScope, !accessLocked && deviceSession.ready && ['pdv', 'pedidos', 'caixa'].includes(activeTab), null, activeTab === 'pedidos' ? 'pedidos' : activeTab === 'caixa' ? 'caixa' : 'pdv');
+  const mobileNavigationEnabled = mobileMenu && !accessLocked && deviceSession.ready;
+  const openMobileDirectory = mobileNavigationEnabled ? mobileDirectory : null;
+  useEffect(() => {
+    if (mobileNavigationEnabled) return;
+    mobileReturnDirectory.current = null;
+    setMobileDirectory(null);
+    setCatalogOrdersShortcut(false);
+  }, [mobileNavigationEnabled]);
+  const checkoutCash = useCheckoutCash(effectiveBranchId, pinOperator?.id ?? null, pinOperator?.pin ?? null, activeSalesperson?.name ?? 'Proprietário / Administrador', operatorScope, !openMobileDirectory && !accessLocked && deviceSession.ready && ['pdv', 'pedidos', 'caixa'].includes(activeTab), null, activeTab === 'pedidos' ? 'pedidos' : activeTab === 'caixa' ? 'caixa' : 'pdv');
   const refreshCash = checkoutCash.refresh;
   useEffect(() => {
-    if (!accessLocked && deviceSession.ready && (activeTab === 'pdv' || activeTab === 'pedidos' || activeTab === 'caixa')) void refreshCash().catch(() => {});
-  }, [activeTab, refreshCash, partner.sales, accessLocked, deviceSession.ready]);
+    if (!openMobileDirectory && !accessLocked && deviceSession.ready && (activeTab === 'pdv' || activeTab === 'pedidos' || activeTab === 'caixa')) void refreshCash().catch(() => {});
+  }, [activeTab, refreshCash, partner.sales, accessLocked, deviceSession.ready, openMobileDirectory]);
 
   useEffect(() => {
     if (
@@ -597,6 +632,16 @@ export function PartnerPanel({
       setSidebarOpen(false);
       return;
     }
+    if (openMobileDirectory) {
+      setMobileDirectory(null);
+      return;
+    }
+    if (mobileNavigationEnabled && mobileReturnDirectory.current) {
+      setMobileDirectory(mobileReturnDirectory.current);
+      mobileReturnDirectory.current = null;
+      setHelpOpen(false);
+      return;
+    }
     if (helpOpen) {
       setHelpOpen(false);
       return;
@@ -612,7 +657,7 @@ export function PartnerPanel({
       }
     }
     setSidebarOpen(true);
-  }, [sidebarOpen, helpOpen, accessLocked, activeTab, visibleTabs, setActiveTab]);
+  }, [sidebarOpen, openMobileDirectory, mobileNavigationEnabled, helpOpen, accessLocked, activeTab, visibleTabs, setActiveTab]);
 
   const mobileBackAction = useRef(handleMobileBack);
   mobileBackAction.current = handleMobileBack;
@@ -1593,6 +1638,9 @@ export function PartnerPanel({
   function handleTabClick(tab: Tab) {
     setOfflineManagementScope(null);
     if (blockedTabs.includes(tab)) return;
+    setMobileDirectory(null);
+    setCatalogOrdersShortcut(false);
+    mobileReturnDirectory.current = null;
     if (mobileMenu && !accessLocked && tab !== activeTab && visibleTabs.some(({ id }) => id === activeTab)) {
       mobileTabHistory.current = [...mobileTabHistory.current.slice(-19), activeTab];
     }
@@ -1644,6 +1692,8 @@ export function PartnerPanel({
                 suppliersReady={partner.suppliersReady}
                 adminTarget={target}
                 initialTab={cadastroDestination(target).tab}
+                requestedSubTab={target ? undefined : cadastroShortcut}
+                onConsumeSubTab={target ? undefined : clearCadastroShortcut}
                 productType={cadastroDestination(target).productType}
                 rmaRequests={partner.rmas}
                 products={
@@ -1789,10 +1839,94 @@ export function PartnerPanel({
     </button>
   </>;
   const headerTab = visibleTabs.find(tab => tab.id === activeTab);
-  const mobileHeaderTitle = accessLocked ? 'Selecionar operador' : helpOpen ? 'Ajuda' : headerTab && (mobileMenuLabels[headerTab.id] ?? headerTab.label);
+  const mobileHeaderTitle = accessLocked ? 'Selecionar operador' : openMobileDirectory ? mobileSections.find(section => section.id === openMobileDirectory)?.label
+    : helpOpen ? 'Ajuda' : mobileNavigationEnabled && activeTab === 'pedidos' && catalogOrdersShortcut ? 'Pedidos do catálogo'
+    : headerTab && (mobileMenuLabels[headerTab.id] ?? headerTab.label);
+  const activeMobileSection = openMobileDirectory ?? (helpOpen ? 'ajustes'
+    : activeTab === 'pedidos' && catalogOrdersShortcut ? 'catalogo'
+    : headerTab && mobileTabSections[headerTab.id]);
+  const canSellOnMobile = visibleTabs.some(tab => tab.id === 'pdv');
+  const catalogBranch = partner.branches.find(branch => branch.id === effectiveBranchId);
+  const catalogHref = storeSettings.catalog_enabled && storeSettings.catalog_slug && (!effectiveBranchId || catalogBranch)
+    ? '/catalogo?loja=' + encodeURIComponent(storeSettings.catalog_slug) + (catalogBranch ? '&unidade=' + encodeURIComponent(catalogBranch.id) : '')
+    : '';
+
+  function selectMobileSection(section: PartnerMobileSection) {
+    if (!mobileNavigationEnabled) return;
+    if (section === 'vender') {
+      if (canSellOnMobile) {
+        handleTabClick('pdv');
+        window.scrollTo?.(0, 0);
+      }
+      return;
+    }
+    setSidebarOpen(false);
+    mobileReturnDirectory.current = null;
+    setMobileDirectory(section);
+    window.scrollTo?.(0, 0);
+  }
+
+  function openMobileModule(tab: Tab, shortcut?: CadastroSubTab, catalogOrders = false) {
+    const fromDirectory = openMobileDirectory;
+    handleTabClick(tab);
+    mobileReturnDirectory.current = fromDirectory;
+    if (shortcut) setCadastroShortcut(shortcut);
+    if (catalogOrders) setCatalogOrdersShortcut(true);
+    window.scrollTo?.(0, 0);
+  }
+
+  function moduleItems(entries: readonly Tab[]): PartnerMobileItem[] {
+    return entries.flatMap(id => {
+      const tab = visibleTabs.find(item => item.id === id);
+      if (!tab) return [];
+      const label = mobileModuleLabels[id] ?? tab.label;
+      return [{ ...tab, label, onClick: () => openMobileModule(id),
+        badge: id === 'suporte' ? <SupportUnreadBadge count={supportUnread.total} /> : undefined }];
+    });
+  }
+
+  function mobileMenuGroups(section: PartnerMobileSection): PartnerMobileItem[][] {
+    if (section === 'cadastros') {
+      if (!visibleTabs.some(tab => tab.id === 'cadastros')) return [];
+      const entries: { id: CadastroSubTab; label: string; icon: typeof Boxes }[] = [
+        { id: 'produtos', label: 'Produtos e serviços', icon: Package },
+        { id: 'categorias', label: 'Categorias', icon: Tag },
+        { id: 'clientes', label: 'Clientes', icon: Users },
+        { id: 'fornecedores', label: 'Fornecedores', icon: Building2 },
+        { id: 'combos', label: 'Combos e kits', icon: Boxes },
+        { id: 'modificadores', label: 'Modificadores', icon: Layers },
+        { id: 'reposicao', label: 'Reposição de estoque', icon: Package },
+      ];
+      if (canManagePriceLists) entries.push({ id: 'tabelas-precos', label: 'Tabelas de preços', icon: Tag });
+      if (identity && !identity.salespersonId && saas.subscription?.effective_plan === 'basico') entries.push({ id: 'vendedores', label: 'Colaboradores', icon: Users });
+      if (canImportExport) entries.push({ id: 'importar', label: 'Importar e exportar', icon: FileText }, { id: 'xml', label: 'Entrada via XML', icon: FileText });
+      return [entries.map(entry => ({ ...entry, onClick: () => openMobileModule('cadastros', entry.id) }))];
+    }
+    if (section === 'gestao') return [
+      moduleItems(['caixa', 'pedidos', 'os', 'entregas']),
+      moduleItems(['historico', 'rma', 'relatorios', 'financeiro', 'fiscal', 'administrativo']),
+    ];
+    if (section === 'catalogo') return [[
+      ...(catalogHref ? [{ id: 'public', label: 'Meu catálogo', detail: 'Abrir a página pública da loja', icon: Store, href: catalogHref }] : []),
+      ...(visibleTabs.some(tab => tab.id === 'pedidos') ? [{ id: 'catalog-orders', label: 'Pedidos do catálogo', icon: ClipboardList,
+        onClick: () => openMobileModule('pedidos', undefined, true) }] : []),
+      ...moduleItems(['white-label']),
+    ]];
+    return [moduleItems(['configuracoes', 'atendimento', 'suporte']), [
+      { id: 'ajuda', label: 'Ajuda', icon: BookOpen, onClick: () => {
+        mobileReturnDirectory.current = 'ajustes';
+        setMobileDirectory(null);
+        setHelpOpen(true);
+      } },
+      { id: 'sincronizar', label: partner.syncing ? 'Sincronizando…' : 'Sincronizar', icon: RefreshCw,
+        detail: partner.syncError ? 'Falha na última sincronização' : partner.lastSyncedAt
+          ? 'Última atualização às ' + partner.lastSyncedAt.toLocaleTimeString('pt-BR') : undefined,
+        disabled: partner.loading || partner.syncing, onClick: () => void partner.synchronize() },
+    ], [{ id: 'sair', label: 'Sair do app', icon: LogOut, onClick: onBack }]];
+  }
 
   return (
-    <div className={`partner-panel sidebar-layout${activeTab === 'pdv' ? ' partner-pdv-mode' : ''}`} data-panel-theme={panelAppearance?.theme ?? panelAppearance?.financial_theme} data-personalized-panel={panelAppearance ? 'true' : undefined} style={{ ...storeTheme(storeSettings.primary_color, storeSettings.nav_color), ...(panelAppearance ? panelStyle(panelAppearance) : {}) } as React.CSSProperties}>
+    <div className={`partner-panel sidebar-layout${activeTab === 'pdv' ? ' partner-pdv-mode' : ''}`} data-mobile-navigation={mobileNavigationEnabled || undefined} data-panel-theme={panelAppearance?.theme ?? panelAppearance?.financial_theme} data-personalized-panel={panelAppearance ? 'true' : undefined} style={{ ...storeTheme(storeSettings.primary_color, storeSettings.nav_color), ...(panelAppearance ? panelStyle(panelAppearance) : {}) } as React.CSSProperties}>
       <div className="sidebar-mobile-bar">
         <button
           className="sidebar-toggle"
@@ -1802,12 +1936,13 @@ export function PartnerPanel({
             )
           }
           aria-label="Menu"
+          title={mobileNavigationEnabled ? 'Operador e filial' : undefined}
           aria-expanded={sidebarOpen}
           aria-controls="partner-navigation"
         >
           {sidebarOpen ? (
             <X size={22} />
-          ) : (
+          ) : mobileNavigationEnabled ? <UserCheck size={20} aria-hidden="true" /> : (
             <Menu size={22} />
           )}
         </button>
@@ -2016,7 +2151,12 @@ export function PartnerPanel({
 
       </aside>
 
-      <div className="sidebar-main">
+      {openMobileDirectory && <div className="sidebar-main partner-mobile-directory">
+        <div className="sidebar-main-inner">
+          <PartnerMobileMenu key={openMobileDirectory} groups={mobileMenuGroups(openMobileDirectory)} />
+        </div>
+      </div>}
+      <div className="sidebar-main partner-mobile-workspace" hidden={Boolean(openMobileDirectory)}>
         <div className="sidebar-main-inner">
           {(!networkAvailable || deviceSession.interrupted) && <div className="pdv-continuity-notice" role="status">
             <strong>{networkAvailable ? 'Aguardando reconexão ao servidor' : 'Sem internet'}</strong>
@@ -2096,7 +2236,7 @@ export function PartnerPanel({
               {offline => renderTab('pdv', <PdvModule
                 connectivityInterrupted={!networkAvailable || deviceSession.interrupted}
                 priceLists={priceLists.lists}
-                isActive={!offline && activeTab === 'pdv' && partner.resourcesReady !== false && !partner.loading}
+                isActive={!openMobileDirectory && !offline && activeTab === 'pdv' && partner.resourcesReady !== false && !partner.loading}
                 preSaleToCheckout={preSaleToCheckout}
                 onRequestPreSale={setPreSaleToCheckout}
                 onConsumePreSale={() => setPreSaleToCheckout(null)}
@@ -2186,10 +2326,13 @@ export function PartnerPanel({
             {visitedTabs.has('pedidos') && (
               <div hidden={activeTab !== 'pedidos'}>
               {renderTab('pedidos', <>
+              {mobileNavigationEnabled && activeTab === 'pedidos' && catalogOrdersShortcut && !openMobileDirectory &&
+                <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} />}
+              <div hidden={mobileNavigationEnabled && catalogOrdersShortcut}>
               {!mobileMenu && <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} />}
-              <OpenOrdersModule priceLists={priceLists.lists} catalogOrders={mobileMenu ? <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} compact /> : undefined} timeZone={storeSettings.personalization?.business_time_zone}
+              <OpenOrdersModule priceLists={priceLists.lists} catalogOrders={mobileMenu && !catalogOrdersShortcut ? <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} compact /> : undefined} timeZone={storeSettings.personalization?.business_time_zone}
                 key={`${identity?.authUserId}:${identity?.companyUserId}:${effectiveBranchId}`}
-                isActive={activeTab === 'pedidos'}
+                isActive={activeTab === 'pedidos' && !openMobileDirectory && !(mobileNavigationEnabled && catalogOrdersShortcut)}
                 onPullToPdv={(sale) => {
                   if (sale.status !== 'pre_venda' || !sale.branch_id || blockedTabs.includes('pdv')) return;
                   if (lockedBranchId && sale.branch_id !== lockedBranchId) return;
@@ -2231,7 +2374,7 @@ export function PartnerPanel({
                   const { operatorId, operatorPin } = getOperatorContext();
                   await partner.mutateOpenOrder(id, 'delete', operatorId, operatorPin, supervisorId, supervisorPin);
                 }}
-              /></>)}
+              /></div></>)}
               </div>
             )}
 
@@ -2647,6 +2790,8 @@ export function PartnerPanel({
         </div>
       </div>
 
+      {mobileNavigationEnabled && <PartnerMobileNavigation sections={mobileSections} active={activeMobileSection} open={openMobileDirectory}
+        canSell={canSellOnMobile} onSelect={selectMobileSection} />}
     </div>
   );
 }

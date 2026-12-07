@@ -17,12 +17,15 @@ export const serviceOrderStatusLabels: Record<ServiceOrderStatus, string> = {
   cancelada: 'Cancelada',
 };
 
+export type ServiceScheduleVisit = { schedule_id: string; original_day: string };
+
 export type ServiceOrderPayload = {
   branch_id: string; customer_id: string | null; segment: string; equipment_type: string;
   manual_customer?: { name: string; email: string; address: string; phone: string };
   identification: string; serial: string; accessories: string; condition: string; damage: string;
   notes: string; labor_total: number; items: { product_id: string | null; quantity: number; unit_price: number; unit_cost?: number; name?: string; manual_id?: string }[];
   photo_ids?: { id: string; type: 'entry' | 'exit'; label: string }[];
+  schedule_visit?: ServiceScheduleVisit;
   draft_notes?: string;
   warranty_terms?: string;
 };
@@ -37,10 +40,16 @@ export class ServiceOrderRejected extends Error {
   constructor(message: string, readonly canRevise = false) { super(message); }
 }
 export async function createServiceOrder(client: SupabaseClient, requestId: string, payload: ServiceOrderPayload): Promise<string> {
-  const { data, error } = await client.rpc('create_service_order_once', { p_request_id: requestId, p_payload: payload });
+  const { schedule_visit: visit, ...order } = payload;
+  const { data, error } = visit
+    ? await client.rpc('service_order_agenda', { p_branch: order.branch_id, p_action: 'generate', p_input: {
+      ...visit, request_id: requestId, order_payload: order,
+    } })
+    : await client.rpc('create_service_order_once', { p_request_id: requestId, p_payload: order });
+  const confirmedId: unknown = visit ? data?.order_id : data;
   if (error) { if (['P0001','22023','23514'].includes(error.code)) throw new ServiceOrderRejected(error.message, error.code === '22023'); throw new Error(error.message); }
-  if (typeof data !== 'string' || data !== requestId) throw new Error('O servidor não confirmou a criação da OS. Tente recuperar a mesma operação.');
-  return data;
+  if (confirmedId !== requestId) throw new Error('O servidor não confirmou a criação da OS. Tente recuperar a mesma operação.');
+  return requestId;
 }
 export async function uploadServicePhotos(client: SupabaseClient, companyId: string, orderId: string, photos: PendingPhoto[]) {
   for (const photo of photos) {

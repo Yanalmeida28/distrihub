@@ -7,9 +7,9 @@ import { supabase } from '../lib/supabase';
 import { SupportChatModule, type SupportMessage } from './partner/SupportChatModule';
 import { saasAdminError } from '../lib/saasAdminControls';
 type Conversation = SupportMessage & { priority: 'normal' | 'high'; closed_at: string | null; closed_message_position: number | null; closed: boolean; company_name: string };
-export function AdminSupportInbox({ companies, unreadCounts = {} }: { companies: AdminCompany[]; unreadCounts?: Record<string, number> }) {
+export function AdminSupportInbox({ companies, unreadCounts = {}, initialFilter = 'all' }: { companies: AdminCompany[]; unreadCounts?: Record<string, number>; initialFilter?: 'all' | 'pending' }) {
   const [user, setUser] = useState<User | null>(null); const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selected, setSelected] = useState<Conversation | null>(null); const [search, setSearch] = useState(''); const [filter, setFilter] = useState('all');
+  const [selected, setSelected] = useState<Conversation | null>(null); const [search, setSearch] = useState(''); const [filter, setFilter] = useState<string>(initialFilter);
   const [page, setPage] = useState(0); const [total, setTotal] = useState(0); const [pending, setPending] = useState(0);
   const [version, setVersion] = useState(0); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false);
   const [error, setError] = useState(''); const lock = useRef(false);

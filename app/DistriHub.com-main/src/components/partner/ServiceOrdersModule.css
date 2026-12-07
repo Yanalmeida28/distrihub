@@ -85,3 +85,6 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+.service-orders-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.service-orders-header-actions button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }

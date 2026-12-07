@@ -45,6 +45,8 @@ type Props = {
   planId?: SaasPlanId;
   adminTarget?: string;
   initialTab?: SubTab;
+  requestedSubTab?: SubTab;
+  onConsumeSubTab?: () => void;
   isActive?: boolean;
   onDataScopeChange?: (tab: string) => void;
   productType?: 'produto' | 'servico' | 'todos';
@@ -88,7 +90,7 @@ type Props = {
   onDeleteCustomer: (id: string) => Promise<void>;
 };
 
-type SubTab = 'produtos' | 'categorias' | 'xml' | 'combos' | 'modificadores' | 'clientes' | 'fornecedores' | 'vendedores' | 'importar' | 'reposicao' | 'tabelas-precos';
+export type SubTab = 'produtos' | 'categorias' | 'xml' | 'combos' | 'modificadores' | 'clientes' | 'fornecedores' | 'vendedores' | 'importar' | 'reposicao' | 'tabelas-precos';
 
 const subTabs: { id: SubTab; label: string; icon: typeof Package }[] = [
   { id: 'produtos', label: 'Produtos & Serviços', icon: Package },
@@ -117,7 +119,7 @@ export function CadastrosModule({
   canManageSalespeople = false,
   planId,
   findProductDuplicates,
-  initialTab = 'produtos', productType = 'todos',
+  initialTab = 'produtos', requestedSubTab, onConsumeSubTab, productType = 'todos',
   isActive = true, onDataScopeChange, suppliersReady = true, priceLists = [], priceListsPanel,
   products, branches, selectedBranchId, categories, suppliers, salespeople, combos, modifiers, customers, sales,
   allSales, rmaRequests = [], segment, onAddProduct, onUpdateProduct, onDeleteProduct,
@@ -130,9 +132,10 @@ export function CadastrosModule({
   const parentDraftScope = useSessionDraftScope();
   const [subTab, setSubTab] = useSessionDraftState<SubTab>(`cadastros:${adminTarget ?? 'principal'}:active-subtab`, initialTab);
   const showSalespeopleOutsideAdmin = canManageSalespeople && planId === 'basico';
-  const availableSubTabs = subTabs.filter(tab => tab.id === 'tabelas-precos'
-    ? Boolean(priceListsPanel)
-    : canImportExport || !['importar', 'xml'].includes(tab.id));
+  const hasPriceLists = Boolean(priceListsPanel);
+  const availableSubTabs = useMemo(() => subTabs.filter(tab => tab.id === 'tabelas-precos'
+    ? hasPriceLists
+    : canImportExport || !['importar', 'xml'].includes(tab.id)), [canImportExport, hasPriceLists]);
   const visibleSubTabs = showSalespeopleOutsideAdmin
     ? [...availableSubTabs, { id: 'vendedores' as const, label: 'Colaboradores', icon: Users }]
     : availableSubTabs;
@@ -154,6 +157,13 @@ export function CadastrosModule({
   useEffect(() => {
     setVisitedSubTabs((current) => current.has(subTab) ? current : new Set(current).add(subTab));
   }, [subTab, setVisitedSubTabs]);
+  useEffect(() => {
+    if (!isActive || !requestedSubTab) return;
+    const allowed = availableSubTabs.some(({ id }) => id === requestedSubTab)
+      || (requestedSubTab === 'vendedores' && showSalespeopleOutsideAdmin);
+    if (allowed) setSubTab(requestedSubTab);
+    onConsumeSubTab?.();
+  }, [availableSubTabs, isActive, onConsumeSubTab, requestedSubTab, setSubTab, showSalespeopleOutsideAdmin]);
   const filteredProducts = selectedBranchId
     ? products.filter((product) => product.branch_id === selectedBranchId)
     : [];

@@ -60,7 +60,7 @@ test('support ignores late old-account sends and stops reads in hidden tabs',asy
  }finally{await h.close();}
 });
 const conversation=(n,user='owner',overrides={})=>({...row(n,user),priority:'normal',closed_at:null,closed_message_position:null,closed:false,company_name:user,...overrides});
-async function inbox({mutate,detail}={}){
+async function inbox({mutate,detail,initialFilter}={}){
  let entries=[conversation(1),conversation(2,'other')];const calls=[],intervals=[];const user={id:'admin'};
  const client={auth:{getUser:async()=>({data:{user},error:null})},rpc:async(name,args)=>{
   calls.push({name,args});if(name==='get_admin_support_inbox')return {data:{conversations:entries,total:entries.length,pending:entries.length},error:null};
@@ -68,7 +68,7 @@ async function inbox({mutate,detail}={}){
   return mutate?mutate(args):{data:{user_id:args.p_user_id,priority:'high',closed_at:null,closed_message_position:null},error:null};
  },channel(){const q={on(){return q;},subscribe(){return q;}};return q;},removeChannel(){}};
  const exports={};vm.runInNewContext(inboxSource,{exports,require:n=>n==='../lib/authenticatedRealtime'?realtimeTransport:n==='./SupportUnreadBadge'?{SupportUnreadBadge:()=>null}:n==='../lib/supabase'?{supabase:client}:n==='./partner/SupportChatModule'?{SupportChatModule:p=>React.createElement('support-chat',p)}:n==='../lib/saasAdminControls'?{saasAdminError:e=>e.message}:require(n),window:{setInterval:f=>{intervals.push(f);return intervals.length;},clearInterval(){}}});
- let view;await act(async()=>{view=create(React.createElement(exports.AdminSupportInbox,{companies:[]}));});
+ let view;await act(async()=>{view=create(React.createElement(exports.AdminSupportInbox,{companies:[],initialFilter}));});
  return {view,calls,setEntries:r=>{entries=r;},async select(index){await act(async()=>view.root.findAllByType('button').filter(b=>String(b.props.className??'').startsWith('admin-support-conversation'))[index].props.onClick());},async tick(){await act(async()=>intervals.forEach(f=>f()));},async close(){await act(async()=>view.unmount());}};
 }
 test('admin support cannot switch the selected customer with an old mutation response',async()=>{
@@ -97,4 +97,12 @@ test('support acknowledges only rendered incoming messages while the conversatio
  await h.update({isActive:true});assert.equal(h.acknowledgements.at(-1).p_position,3);
  await h.visibility('hidden');const count=h.acknowledgements.length;h.setRows([incoming,{...row(4),sender_role:'suporte'}]);await h.tick();assert.equal(h.acknowledgements.length,count);
  }finally{await h.close();}
+});
+
+test('the pending support shortcut applies the server filter on the first load', async () => {
+ const h = await inbox({ initialFilter: 'pending' });
+ try {
+  assert.equal(h.calls.find(call => call.name === 'get_admin_support_inbox').args.p_filter, 'pending');
+  assert.equal(h.view.root.findByType('select').props.value, 'pending');
+ } finally { await h.close(); }
 });

@@ -1,15 +1,15 @@
 import { useSupportUnread } from '../hooks/useSupportUnread';
 import { SupportUnreadBadge } from './SupportUnreadBadge';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, Users, Check, BarChart3, ClipboardList,
-  Receipt, ShieldCheck, Lock, Eye, EyeOff, Headphones,
+  Receipt, ShieldCheck, Lock, Eye, EyeOff, Headphones, Palette,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useSuperAdminAuth } from '../hooks/useSuperAdminAuth';
 import type { AdminCompany, AdminLojista } from '../types';
 import { money, MIN_NEW_PASSWORD_LENGTH } from '../utils';
-import { AdminSaasModule } from './AdminSaasModule';
+import { AdminSaasModule, type AdminOverviewDestination } from './AdminSaasModule';
 import { AdminSupportInbox } from './AdminSupportInbox';
 import { SupportCenter } from './SupportCenter';
 import { AdminPlanRequestsModule } from './AdminPlanRequestsModule';
@@ -17,6 +17,17 @@ import { AdminCompanySegmentField } from './AdminCompanySegmentField';
 import { CompanyRegistration } from './CompanyRegistration';
 import { businessSegmentLabels } from '../lib/businessSegments';
 
+
+type AdminTheme = 'blue-glass' | 'white';
+const adminThemeStorageKey = 'distrihub:super-admin-theme';
+
+function readAdminTheme(): AdminTheme {
+  try {
+    return localStorage.getItem(adminThemeStorageKey) === 'white' ? 'white' : 'blue-glass';
+  } catch {
+    return 'blue-glass';
+  }
+}
 
 type AdminPanelProps = {
   onBack: () => void;
@@ -36,7 +47,12 @@ function companyRegistrationDate(value?: string | null) {
 export function AdminPanel({ onBack }: AdminPanelProps) {
   const [supportActorId, setSupportActorId] = useState<string>();
   const supportUnread = useSupportUnread(supportActorId, true);
+  const [theme, setTheme] = useState(readAdminTheme);
   const [tab, setTab] = useState<AdminTab>('visao');
+  const [overviewDestination, setOverviewDestination] = useState<AdminOverviewDestination>();
+  const contentRef = useRef<HTMLDivElement>(null);
+  const supportSummaryRef = useRef<HTMLElement>(null);
+  const openPendingSupport = overviewDestination?.tab === 'suporte' && overviewDestination.filter === 'pending';
   const [search, setSearch] = useState('');
   const [clientFilter, setClientFilter] = useState('all');
   const [planFilter, setPlanFilter] = useState('all');
@@ -86,6 +102,27 @@ export function AdminPanel({ onBack }: AdminPanelProps) {
     return () => { cancelled = true; };
   }, [companiesVersion]);
 
+  useEffect(() => {
+    if (!overviewDestination) return;
+    const target = openPendingSupport ? supportSummaryRef.current : contentRef.current;
+    target?.focus();
+  }, [overviewDestination, openPendingSupport]);
+
+  function navigateFromOverview(destination: AdminOverviewDestination) {
+    setOverviewDestination(destination);
+    setTab(destination.tab);
+  }
+
+  function changeTheme(value: string) {
+    const nextTheme: AdminTheme = value === 'white' ? 'white' : 'blue-glass';
+    setTheme(nextTheme);
+    try {
+      localStorage.setItem(adminThemeStorageKey, nextTheme);
+    } catch {
+      // The current screen still uses the selected theme if storage is unavailable.
+    }
+  }
+
   async function updateLojista(id: string, updates: Partial<AdminCompany>) {
     setSavingCompanyIds((current) => new Set(current).add(id));
     setStatusFeedback((current) => {
@@ -134,7 +171,7 @@ export function AdminPanel({ onBack }: AdminPanelProps) {
     && (planFilter === 'all' || c.subscription_plan === planFilter));
 
   return (
-    <div className="partner-panel admin-panel">
+    <div className="partner-panel admin-panel" data-panel-theme={theme}>
       <div className="partner-header admin-header">
         <div className="page-container partner-header-inner">
           <button className="partner-back-btn" onClick={onBack}>
@@ -144,6 +181,13 @@ export function AdminPanel({ onBack }: AdminPanelProps) {
             <h2>Painel Super Admin</h2>
             <p>Controle de acesso, empresas, assinaturas e cobranças</p>
           </div>
+          <label className="admin-theme-picker">
+            <span><Palette size={16} aria-hidden="true" /> Tema do painel</span>
+            <select value={theme} onChange={event => changeTheme(event.target.value)}>
+              <option value="blue-glass">Azul vidro</option>
+              <option value="white">Branco</option>
+            </select>
+          </label>
           {loading && <span className="partner-loading">Carregando...</span>}
           {error && <span className="admin-load-error" role="alert">{error}</span>}
         </div>
@@ -152,15 +196,15 @@ export function AdminPanel({ onBack }: AdminPanelProps) {
       <div className="page-container partner-body">
         <div className="partner-tabs">
           {tabs.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`partner-tab ${tab === id ? 'active' : ''}`} onClick={() => { setAccessCompanyId(null); setTab(id); }}>
+            <button key={id} className={`partner-tab ${tab === id ? 'active' : ''}`} onClick={() => { setAccessCompanyId(null); setOverviewDestination(undefined); setTab(id); }}>
               <Icon size={17} /> {label}{id === 'suporte' && <SupportUnreadBadge count={supportUnread.total} />}
             </button>
           ))}
         </div>
 
-        <div className="partner-content">
+        <div className="partner-content" ref={contentRef} tabIndex={-1}>
           {error && !loading && <div className="admin-load-error admin-load-error-panel" role="alert">{error}</div>}
-          {tab === 'visao' && <AdminSaasModule view="overview" onNavigate={destination => setTab(destination)} />}
+          {tab === 'visao' && <AdminSaasModule view="overview" onNavigate={navigateFromOverview} />}
           {tab === 'historico' && <AdminSaasModule view="history" />}
 
           {tab === 'lojistas' && (
@@ -247,14 +291,19 @@ export function AdminPanel({ onBack }: AdminPanelProps) {
           )}
 
           {tab === 'financeiro' && <AdminSaasModule view="financial" />}
-          {tab === 'faturas' && <AdminSaasModule view="invoices" />}
-          {tab === 'assinaturas' && <AdminSaasModule view="subscriptions" initialCompanyId={accessCompanyId} onChanged={() => setCompaniesVersion(version => version + 1)} />}
+          {tab === 'faturas' && <AdminSaasModule view="invoices"
+            key={overviewDestination?.tab === 'faturas' ? overviewDestination.filter : undefined}
+            initialInvoiceFilter={overviewDestination?.tab === 'faturas' ? overviewDestination.filter : undefined} />}
+          {tab === 'assinaturas' && <AdminSaasModule view="subscriptions" initialCompanyId={accessCompanyId}
+            key={overviewDestination?.tab === 'assinaturas' ? overviewDestination.filter : undefined}
+            initialAccessFilter={overviewDestination?.tab === 'assinaturas' ? overviewDestination.filter : undefined} onChanged={() => setCompaniesVersion(version => version + 1)} />}
 
           {tab === 'suporte' && <>
             <SupportCenter admin />
-            <details className="module-card support-legacy">
-              <summary>Histórico do chat de suporte</summary>
-              <AdminSupportInbox companies={lojistas} unreadCounts={supportUnread.conversations} />
+            <details className="module-card support-legacy" open={openPendingSupport || undefined}>
+              <summary ref={supportSummaryRef}>Histórico do chat de suporte</summary>
+              <AdminSupportInbox key={openPendingSupport ? 'pending' : 'all'} initialFilter={openPendingSupport ? 'pending' : 'all'}
+                companies={lojistas} unreadCounts={supportUnread.conversations} />
             </details>
           </>}
 

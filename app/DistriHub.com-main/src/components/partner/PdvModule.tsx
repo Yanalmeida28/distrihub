@@ -1,6 +1,7 @@
 import { directReceiptEnabled, printSale, type ReceiptDetails } from '../../lib/salePrint';
 import { SplitPaymentFields } from './SplitPaymentFields';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Search, Trash2, ShoppingCart, Check, Printer, Camera,
   X, ClipboardList, Lock as LockIcon,
@@ -433,24 +434,26 @@ export function PdvModule({
       legacyScope={`${legacyParentDraftScope}:pdv:${contextKey}:${activeSalespersonId ?? 'owner'}`}
     >
     <div ref={moduleRef} className={`panel-module pdv-workspace pdv-workspace-checkout`}>
-      <div className="module-header">
-        <span className="module-icon"><ShoppingCart size={20} /></span>
-        <div>
-          <h3>PDV</h3>
-          <small className="pdv-branch-context">{activeBranchName}</small>
+      <div className="pdv-heading-row" data-cash-status={cashContext?.status}>
+        <div className="module-header">
+          <span className="module-icon"><ShoppingCart size={20} /></span>
+          <div>
+            <h3>PDV</h3>
+            <small className="pdv-branch-context">{activeBranchName}</small>
+          </div>
         </div>
-      </div>
 
-      <div className="pdv-subtabs">
-      {cashContext && <div className="pdv-cash-context" role="status">
-        <span>{cashContext.message}</span>
-        {cashContext.status === 'authorize' && onConfirmCashOperator && <button type="button" className="rma-advance-btn" onClick={() => onConfirmCashOperator()}>Confirmar operador</button>}
-        {cashContext.status === 'closed' && <>
-          {onOpenCash && <button type="button" className="rma-advance-btn" onClick={onOpenCash}>Ir ao caixa</button>}
-          {onConfirmCashOperator && cashContext.others.map(session => <button key={session.id} type="button" className="rma-advance-btn" onClick={() => onConfirmCashOperator(session.operator_id)}>Operar como {session.operator_name}</button>)}
-        </>}
-        {cashContext.status === 'error' && onOpenCash && <button type="button" className="rma-advance-btn" onClick={onOpenCash}>Conferir caixa</button>}
-      </div>}
+        <div className="pdv-subtabs">
+          {cashContext && <div className="pdv-cash-context" role="status">
+            <span>{cashContext.message}</span>
+            {cashContext.status === 'authorize' && onConfirmCashOperator && <button type="button" className="rma-advance-btn" onClick={() => onConfirmCashOperator()}>Confirmar operador</button>}
+            {cashContext.status === 'closed' && <>
+              {onOpenCash && <button type="button" className="rma-advance-btn" onClick={onOpenCash}>Ir ao caixa</button>}
+              {onConfirmCashOperator && cashContext.others.map(session => <button key={session.id} type="button" className="rma-advance-btn" onClick={() => onConfirmCashOperator(session.operator_id)}>Operar como {session.operator_name}</button>)}
+            </>}
+            {cashContext.status === 'error' && onOpenCash && <button type="button" className="rma-advance-btn" onClick={onOpenCash}>Conferir caixa</button>}
+          </div>}
+        </div>
       </div>
 
       {saleNotice && isActive && <div className="pdv-sale-toast" role="status" aria-live="polite" aria-atomic="true">
@@ -566,7 +569,10 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   const draftScope = useSessionDraftScope();
   const [search, setSearch] = useSessionDraftState('checkout:product-search', '');
   const [visibleProductCount, setVisibleProductCount] = useState(PRODUCT_PAGE_SIZE);
+  const searchBarId = useId();
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
   const cartSectionRef = useRef<HTMLElement>(null);
   const paymentSectionRef = useRef<HTMLDivElement>(null);
   function goToSaleSection(target: HTMLElement | null) {
@@ -574,6 +580,18 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
     target.scrollIntoView({ block: 'start' });
     target.focus({ preventScroll: true });
   }
+  function closeMobileSearch() {
+    setMobileSearchOpen(false);
+    searchButtonRef.current?.focus({ preventScroll: true });
+  }
+
+  function openMobileSearch() {
+    if (!canChangeCart()) return;
+    // Commit the visible field before focusing it in the tap, so iOS can open the keyboard.
+    flushSync(() => setMobileSearchOpen(true));
+    goToSaleSection(searchInputRef.current);
+  }
+
   const [cameraOpen, setCameraOpen] = useState(false);
   useEffect(() => {
     setVisibleProductCount(PRODUCT_PAGE_SIZE);
@@ -667,6 +685,9 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   useEffect(() => {
     setCameraOpen(false);
   }, [isActive, hasPendingSale, isCheckingOut, cameraScannerEnabled, selectedBranchId]);
+  useEffect(() => {
+    setMobileSearchOpen(false);
+  }, [isActive, selectedBranchId]);
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const closeHiddenCamera = () => { if (document.visibilityState === 'hidden') setCameraOpen(false); };
@@ -802,7 +823,8 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
     setSelectionNotice(null);
     setLastAddedId(product.id);
     setSearch('');
-    searchInputRef.current?.focus();
+    if (mobileSearchOpen && !fromScanner) closeMobileSearch();
+    else searchInputRef.current?.focus();
     if (addedTimeoutRef.current !== null) window.clearTimeout(addedTimeoutRef.current);
     addedTimeoutRef.current = window.setTimeout(() => setLastAddedId(null), 1200);
   }
@@ -1008,9 +1030,9 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
         </div>)}
       </div>}
       <fieldset disabled={cartLocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <div className="pdv-layout pdv-checkout-layout" data-mobile-review={reviewingSale} data-empty-cart={cart.length === 0}>
+      <div className="pdv-layout pdv-checkout-layout" data-mobile-review={reviewingSale} data-mobile-search={mobileSearchOpen} data-empty-cart={cart.length === 0}>
         <div className="pdv-left">
-          <div className="pdv-search-bar">
+          <div className="pdv-search-bar" id={searchBarId}>
             <Search size={18} />
             <input
   type="search"
@@ -1026,6 +1048,11 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   value={search}
   onChange={(e) => setSearch(e.target.value)}
   onKeyDown={(event) => {
+    if (event.key === 'Escape' && mobileSearchOpen) {
+      event.preventDefault();
+      closeMobileSearch();
+      return;
+    }
     if (event.key !== 'Enter' || !search.trim()) return;
     event.preventDefault();
     if (!barcodeScannerEnabled || !canChangeCart()) return;
@@ -1042,6 +1069,9 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   placeholder="Buscar por nome, SKU ou código de barras..."
   aria-label="Buscar produto por nome, SKU ou código de barras"
 />
+            <button type="button" className="pdv-mobile-close-search" aria-label="Fechar busca" onClick={closeMobileSearch}>
+              <X size={19} aria-hidden="true" />
+            </button>
             {cameraScannerEnabled && (
               <button type="button" className="pdv-camera-button" aria-label="Ler código pela câmera" disabled={cartLocked} onClick={() => { if (canChangeCart()) setCameraOpen(true); }}>
                 <Camera size={18} />
@@ -1061,7 +1091,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
             <p className="pdv-selection-notice" role="alert">{selectionNotice}</p>
           )}
 
-          {!search.trim() && <p className="pdv-search-hint">Pesquise pelo nome, SKU ou código de barras para ver os produtos.</p>}
+          {!search.trim() && <p className="pdv-search-hint pdv-product-search-hint">Pesquise pelo nome, SKU ou código de barras para ver os produtos.</p>}
           <div className="pdv-product-search-results" aria-label="Resultados da pesquisa" hidden={!search.trim()}>
           <div className="pdv-product-grid">
             {filtered.length === 0 ? (
@@ -1310,10 +1340,10 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
       </div>
 
       {isActive && !cameraOpen && <nav className="pdv-mobile-actions" aria-label="Atalhos da venda">
-        <button type="button" disabled={cartLocked} onClick={() => goToSaleSection(searchInputRef.current)}><Search size={19}/><span>Buscar</span></button>
-        {cameraScannerEnabled && <button type="button" disabled={cartLocked} onClick={() => { if (canChangeCart()) setCameraOpen(true); }}><Camera size={19}/><span>Câmera</span></button>}
-        <button type="button" onClick={() => { setReviewOpen(false); goToSaleSection(cartSectionRef.current); }}><ShoppingCart size={19}/><span>Carrinho · {cart.reduce((count, item) => count + item.quantity, 0)}</span></button>
-        <button type="button" className="pdv-mobile-review" disabled={!cart.length || cartLocked} aria-expanded={reviewingSale} onClick={() => { if (reviewingSale) goToSaleSection(paymentSectionRef.current); else setReviewOpen(true); }}><strong>{money.format(chargeTotal)}</strong><span>Revisar venda</span></button>
+        <button type="button" ref={searchButtonRef} disabled={cartLocked} aria-expanded={mobileSearchOpen}
+          aria-controls={searchBarId} onClick={openMobileSearch}><Search size={19} aria-hidden="true" /><span>Buscar</span></button>
+        <button type="button" onClick={() => { setMobileSearchOpen(false); setReviewOpen(false); goToSaleSection(cartSectionRef.current); }}><ShoppingCart size={19}/><span>Carrinho · {cart.reduce((count, item) => count + item.quantity, 0)}</span></button>
+        <button type="button" className="pdv-mobile-review" disabled={!cart.length || cartLocked} aria-expanded={reviewingSale} onClick={() => { setMobileSearchOpen(false); if (reviewingSale) goToSaleSection(paymentSectionRef.current); else setReviewOpen(true); }}><strong>{money.format(chargeTotal)}</strong><span>Revisar venda</span></button>
       </nav>}
       </fieldset>
     </>

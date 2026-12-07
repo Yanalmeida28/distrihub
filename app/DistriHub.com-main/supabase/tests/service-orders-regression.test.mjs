@@ -112,12 +112,13 @@ test('status selector cancellation also bypasses an incomplete exit checklist',a
  await act(async()=>view.root.findByType('form').props.onSubmit({preventDefault(){}}));
  assert.equal(h.calls.length,1);assert.equal(h.calls[0].args.p_status,'cancelada');assert.equal(h.calls[0].args.p_reason,'Cliente desistiu do reparo');
 });
-async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new Map(),detail=null,customers=[],serviceOverrides={},openWindow,printOrder,downloadPdf}={}){
+async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new Map(),detail=null,customers=[],serviceOverrides={},openWindow,printOrder,downloadPdf,agenda}={}){
  const calls=[],queries=[];let lastCreate;let storageBlocked=blocked;
  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
  const win={open:openWindow};Object.defineProperty(win,'localStorage',{get(){if(storageBlocked)throw new Error('Armazenamento bloqueado');return storage;}});
  const client={rpc:async(name,args)=>{
   calls.push({name,args});if(name==='create_service_order_once')lastCreate=args;
+  if(name==='service_order_agenda'&&args.p_action==='generate')lastCreate={p_payload:args.p_input.order_payload};
   const result=rpc?.(name,args);if(result!==undefined)return result;
   return {data:name==='create_service_order_once'?args.p_request_id:{...orderA,id:args.p_order_id,user_id:'owner',customer_id:args.p_clear_customer?null:args.p_customer_id},error:null};
  },from(table){const args={table};const q={select(){return q;},eq(k,v){args[k]=v;return q;},order(){return q;},
@@ -125,7 +126,7 @@ async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new
   maybeSingle(){queries.push({...args});return Promise.resolve(read?.(args)??{data:invoice?{id:invoice}:null,error:null});},
   then(done,fail){queries.push({...args});const result=read?.(args)??{data:table==='service_orders'?orders:[],error:null};return Promise.resolve(result).then(done,fail);}};return q;
  },storage:{from:()=>({createSignedUrl:async()=>({data:{signedUrl:'photo'},error:null})})}};
- const drafts={'service-order:open':true,'service-order:equipment-type':'Celular','service-order:identification':'Inicial','service-order:checklist':Object.fromEntries(checklist.checklistItems('Celular').map(([key])=>[key,'Não testado'])),'service-order:customer-acknowledged':true};
+ const drafts={'service-order:open':!agenda,'service-order:equipment-type':'Celular','service-order:identification':'Inicial','service-order:checklist':Object.fromEntries(checklist.checklistItems('Celular').map(([key])=>[key,'Não testado'])),'service-order:customer-acknowledged':true};
  const details={},module={},printing={};
  vm.runInNewContext(printSource,{exports:printing,require:()=>({money:{format:String}}),window:win});
  const load=name=>{
@@ -138,6 +139,7 @@ async function harness({orders=[],read,rpc,invoice=null,blocked=false,values=new
   if(name==='../../lib/operationAttempts')return {...attempt,pendingPhotos:async()=>[]};
   if(name==='./ServiceOrderDetails')return details;
   if(name==='./ServiceOrdersModule.css')return {};
+  if(name==='./ServiceOrderAgenda')return {ServiceOrderAgenda: props=>React.createElement('test-agenda',props)};
   if(name==='./SaleActionsMenu')return {ActionsMenu:()=>null};
   if(name==='../../utils')return {money:{format:String}};
   return require(name);
@@ -514,4 +516,27 @@ test('authorized users can complete a pending piece cost on a finalized OS and r
   assert.match(rendered(), /Nenhuma peça avulsa com custo pendente/);
   assert.doesNotMatch(rendered(), /senha-proprietario/);
   assert.ok(view.root.findByProps({ 'aria-label': 'Editar ordem de serviço' }).findByType('fieldset').props.disabled);
+});
+
+test('Gerar OS da agenda preenche a ordem e preserva a vistoria antes de salvar a mesma visita', async () => {
+ const visit = { customer_id: 'client-a', schedule_id: 'schedule-a', original_day: '2026-12-07',
+  equipment: 'Ar-condicionado da recepção', description: 'Limpeza preventiva' };
+ const h = await harness({ agenda: true, customers: [{ id: 'client-a', name: 'Cliente A', branch_id: 'branch-a' }],
+  rpc: (name, args) => name === 'service_order_agenda' ? { data: { order_id: args.p_input.request_id } } : undefined });
+ await act(async () => button('Agenda').props.onClick());
+ await act(async () => view.root.findByType('test-agenda').props.onStartOrder(visit));
+ assert.match(rendered(), /Ar-condicionado da recepção/);
+ assert.match(rendered(), /Limpeza preventiva/);
+ await act(async () => save().props.onClick());
+ assert.match(rendered(), /Complete a vistoria/);
+ assert.equal(h.calls.length, 0);
+ await act(async () => button('Marcar pendentes como não testados').props.onClick());
+ await act(async () => view.root.findByType('fieldset').findAllByType('input').find(input => input.props.type === 'checkbox').props.onChange({ target: { checked: true } }));
+ await act(async () => save().props.onClick());
+ assert.equal(h.calls[0].name, 'service_order_agenda');
+ assert.equal(h.calls[0].args.p_action, 'generate');
+ assert.equal(h.calls[0].args.p_input.schedule_id, visit.schedule_id);
+ assert.equal(h.calls[0].args.p_input.original_day, visit.original_day);
+ assert.equal(h.calls[0].args.p_input.order_payload.customer_id, visit.customer_id);
+ assert.match(h.calls[0].args.p_input.order_payload.notes, /Limpeza preventiva/);
 });
