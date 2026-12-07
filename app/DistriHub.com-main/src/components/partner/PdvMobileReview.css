@@ -274,3 +274,19 @@
     padding: 4px;
   }
 }
+
+@media (width < 768px) {
+  .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Produto"] strong { font-size: 13px; }
+  .partner-panel .pdv-checkout-layout .pdv-cart-table tr { touch-action: pan-y; }
+  .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-cart-remove-cell {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .partner-panel .pdv-checkout-layout .pdv-cart-table tr[data-cart-revealed="true"] .pdv-cart-remove-cell,
+  .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-cart-remove-cell:focus-within {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none;
+    grid-column: 1; grid-row: 2;
+  }
+  .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-cart-remove-cell .pdv-remove {
+    background: #b91c1c; color: #fff; min-width: 44px; min-height: 32px; border-radius: 6px;
+  }
+}
