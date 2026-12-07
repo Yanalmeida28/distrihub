@@ -145,9 +145,10 @@
 
   .partner-panel .pdv-checkout-layout .pdv-cart-table tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content minmax(5rem, .7fr);
+    grid-template-columns: minmax(0, 1fr) max-content minmax(3.5rem, .42fr);
     align-items: center;
-    gap: 4px 8px;
+    gap: 2px 5px;
+    padding: 6px 0;
     height: auto;
     min-width: 0;
   }
@@ -162,8 +163,8 @@
 
   .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Produto"] strong {
     display: block;
-    font-size: 14px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.3;
   }
 
   .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Preço unitário"] {
@@ -181,7 +182,7 @@
 
   .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-item-controls {
     display: grid;
-    grid-template-columns: minmax(24px, auto) 44px;
+    grid-template-columns: minmax(18px, auto) 32px;
     gap: 2px 3px;
     font-variant-numeric: tabular-nums;
   }
@@ -194,10 +195,10 @@
 
   .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-item-controls button {
     grid-column: 2;
-    width: 44px;
-    min-width: 44px;
-    height: 32px;
-    min-height: 32px;
+    width: 32px;
+    min-width: 32px;
+    height: 28px;
+    min-height: 28px;
     color: var(--dh-accent-text);
   }
 
@@ -237,5 +238,39 @@
 
   .partner-panel .pdv-checkout-layout .pdv-cart-table .empty-row {
     grid-column: 1 / -1;
+  }
+}
+
+/* Compact mobile cart: keep the desktop layout and sale controls unchanged. */
+@media (width < 768px) {
+  .partner-panel .pdv-checkout-layout .pdv-right,
+  .partner-panel .pdv-checkout-layout .pdv-cart-main,
+  .partner-panel .pdv-checkout-layout .pdv-cart-table-wrap {
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .partner-panel .pdv-checkout-layout .pdv-cart-header {
+    padding: 4px 0;
+    margin-bottom: 4px;
+  }
+  .partner-panel .pdv-checkout-layout .pdv-cart-table tr {
+    margin: 0;
+    border: 0;
+    border-bottom: 1px solid var(--dh-border, rgba(128, 150, 170, .25));
+    box-shadow: none;
+    background: transparent;
+  }
+  .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Preço unitário"] input {
+    min-width: 0;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-remove {
+    margin: 0;
+    min-height: 28px;
+    padding: 4px;
   }
 }
