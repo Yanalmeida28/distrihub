@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wallet, CreditCard, Receipt, Check } from 'lucide-react';
-import type { PartnerInvoice, RmaRequest } from '../../types';
+import type { PartnerInvoice, PartnerSale, RmaRequest } from '../../types';
 import { accountPaid as paidAmount, accountBalance as balance, isOverdue } from '../../lib/accounts';
 import { InvoiceReceipts } from './InvoiceReceipts';
 import { money } from '../../utils';
@@ -13,6 +13,7 @@ type Props = {
   recoveries?: FinancialRecovery[];
   recoveryError?: string;
   invoices: PartnerInvoice[];
+  sales?: Pick<PartnerSale, 'id' | 'sale_number' | 'user_id' | 'branch_id'>[];
   creditLimit: number;
   creditUsed: number;
   onPayInvoice: (id: string, amount?: number, requestId?: string) => Promise<void>;
@@ -27,7 +28,15 @@ export function FinancialModule(props: Props) {
   return <FinancialScreen key={context} {...props} />;
 }
 
-function FinancialScreen({ invoices, creditLimit, creditUsed, onPayInvoice, rmaRequests = [], onApplyCredit, recoveries = [], recoveryError, isActive = true }: Props) {
+function FinancialScreen({ invoices, sales = [], creditLimit, creditUsed, onPayInvoice, rmaRequests = [], onApplyCredit, recoveries = [], recoveryError, isActive = true }: Props) {
+  const saleById = useMemo(() => new Map(sales.map(sale => [sale.id, sale])), [sales]);
+  function invoiceReference(invoice: PartnerInvoice) {
+    const sale = invoice.sale_id ? saleById.get(invoice.sale_id) : undefined;
+    if (sale?.sale_number && sale.user_id === invoice.user_id && sale.branch_id === invoice.branch_id) return 'B2B-' + String(sale.sale_number).padStart(6, '0');
+    const number = invoice.number || invoice.sale_id || '';
+    const uuid = /^(B2B-)?([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(number);
+    return uuid ? 'Ref. ' + uuid[2].toUpperCase() : number || '—';
+  }
   const mounted = useRef(true);
   const activeRef = useRef(isActive); activeRef.current = isActive;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -190,7 +199,7 @@ function FinancialScreen({ invoices, creditLimit, creditUsed, onPayInvoice, rmaR
         <form className="modal-card pdv-form" onSubmit={confirmCredit}>
           <h4>Abater crédito de devolução</h4>
           <FinancialRecoveryPanel actions={recoveries} error={recoveryError} disabled={submitting} />
-          <p>{creditInvoice.customer_name} — {creditInvoice.number} · Saldo da fatura: {money.format(balance(creditInvoice))}</p>
+          <p>{creditInvoice.customer_name} — {invoiceReference(creditInvoice)} · Saldo da fatura: {money.format(balance(creditInvoice))}</p>
           <label>Crédito disponível<select aria-label="Crédito disponível" value={selectedCreditId} disabled={submitting || pending || !isActive} onChange={event => {
             setSelectedCreditId(event.target.value);
             const credit = eligibleCredits(creditInvoice).find(rma => rma.id === event.target.value);
@@ -221,7 +230,8 @@ function FinancialScreen({ invoices, creditLimit, creditUsed, onPayInvoice, rmaR
       </div>
 
       <div className="fin-invoices">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
+        <style>{`@media (width < 768px) { .fin-invoices .financial-invoice-heading { flex-direction: column; align-items: stretch !important; } .fin-invoices .orders-filter-row, .fin-invoices .invoice-quick-actions { display: flex !important; flex-wrap: nowrap !important; width: 100%; gap: 5px !important; } .fin-invoices .orders-filter-row > button, .fin-invoices .invoice-quick-actions > button { flex: 1 1 0; min-width: 0 !important; width: auto !important; padding-inline: 4px; font-size: 12px; } }`}</style>
+        <div className="financial-invoice-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
           <h4 style={{ margin: 0 }}>Extrato de Faturas</h4>
           <div className="orders-filter-row" style={{ gap: '8px' }}>
             {(['all', 'aberta', 'paga'] as const).map((option) => (
@@ -250,7 +260,7 @@ function FinancialScreen({ invoices, creditLimit, creditUsed, onPayInvoice, rmaR
                 visibleInvoices.map((inv) => (
                   <tr key={inv.id}>
                     <td className="directory-card-title"><strong>{inv.customer_name || '—'}</strong></td>
-                    <td data-label="Venda / título">{inv.number || inv.sale_id?.slice(0, 8) || '—'}</td>
+                    <td data-label="Venda / título">{invoiceReference(inv)}</td>
                     <td data-label="Valor original"><strong>{money.format(inv.amount)}</strong></td>
                     <td data-label="Liquidado">{money.format(paidAmount(inv))}{Number(inv.return_credit_amount) > 0 && <small style={{ display: 'block' }}>Inclui crédito RMA: {money.format(Number(inv.return_credit_amount))}</small>}</td>
                     <td data-label="Saldo">{money.format(balance(inv))}</td>
