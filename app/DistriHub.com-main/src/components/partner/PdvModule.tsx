@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   Search, Trash2, ShoppingCart, Check, Printer, Camera,
-  X, ClipboardList, Lock as LockIcon,
+  X, ClipboardList, Lock as LockIcon, ChevronUp, ChevronDown,
 } from 'lucide-react';
 import type { IScannerControls } from '@zxing/browser';
 import type { DeliveryType, PartnerProduct, PartnerCustomer, PartnerSale, SalePayment, PartnerSalesperson, SalespersonRole, RmaRequest } from '../../types';
@@ -1079,14 +1079,6 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
             )}
           </div>
 
-          <label className="pdv-mobile-price-table">
-            Tabela de preços
-            <select value={clientType} onChange={event => handleClientTypeChange(event.target.value as ClientType)}>
-              <option value="varejo">Varejo</option>
-              <option value="atacado">Atacado</option>
-            </select>
-          </label>
-
           {selectionNotice && (
             <p className="pdv-selection-notice" role="alert">{selectionNotice}</p>
           )}
@@ -1171,9 +1163,17 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
                     <strong title={item.name}>{item.name}</strong>
                   </td>
                   <td data-label="Quantidade"><div className="pdv-item-controls">
-                    <button aria-label={`Diminuir quantidade de ${item.name}`} disabled={cartLocked} onClick={() => changeQty(item.product_id, -1)}>−</button>
+                    <button type="button" className="pdv-quantity-down" aria-label={`Diminuir quantidade de ${item.name}`}
+                      disabled={cartLocked} onClick={() => changeQty(item.product_id, -1)}>
+                      <span className="pdv-quantity-desktop" aria-hidden="true">−</span>
+                      <ChevronDown className="pdv-quantity-arrow" size={19} aria-hidden="true" />
+                    </button>
                     <b>{item.quantity}</b>
-                    <button aria-label={`Aumentar quantidade de ${item.name}`} disabled={cartLocked} onClick={() => changeQty(item.product_id, 1)}>+</button>
+                    <button type="button" className="pdv-quantity-up" aria-label={`Aumentar quantidade de ${item.name}`}
+                      disabled={cartLocked} onClick={() => changeQty(item.product_id, 1)}>
+                      <span className="pdv-quantity-desktop" aria-hidden="true">+</span>
+                      <ChevronUp className="pdv-quantity-arrow" size={19} aria-hidden="true" />
+                    </button>
                   </div></td>
                   <td data-label="Preço unitário">{canEditPrice ? <SalePriceInput value={item.unit_price} name={item.name} disabled={isCheckingOut || hasPendingSale} onChange={value => updateCart(previous => previous.map(row => row.product_id === item.product_id ? { ...row, unit_price: value } : row))} /> : money.format(item.unit_price)}</td>
                   <td data-label="Subtotal">{money.format(item.unit_price * item.quantity)}</td>
@@ -1201,7 +1201,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
               <div className="pdv-form">
                 <div className="pdv-form-section pdv-customer-section">
                   <div className="pdv-customer-fields">
-                    <label>
+                    <label className="pdv-review-client-type">
                       Tipo de cliente
                       <select aria-label="Tabela de preços da venda" value={clientType} onChange={event => handleClientTypeChange(event.target.value as ClientType)}>
                         <option value="varejo">Varejo</option>
@@ -1342,6 +1342,11 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
       {isActive && !cameraOpen && <nav className="pdv-mobile-actions" aria-label="Atalhos da venda">
         <button type="button" ref={searchButtonRef} disabled={cartLocked} aria-expanded={mobileSearchOpen}
           aria-controls={searchBarId} onClick={openMobileSearch}><Search size={19} aria-hidden="true" /><span>Buscar</span></button>
+        <select className="pdv-mobile-price-table" aria-label="Tipo de cliente no PDV"
+          value={clientType} disabled={cartLocked} onChange={event => handleClientTypeChange(event.target.value as ClientType)}>
+          <option value="varejo">Varejo</option>
+          <option value="atacado">Atacado</option>
+        </select>
         <button type="button" onClick={() => { setMobileSearchOpen(false); setReviewOpen(false); goToSaleSection(cartSectionRef.current); }}><ShoppingCart size={19}/><span>Carrinho · {cart.reduce((count, item) => count + item.quantity, 0)}</span></button>
         <button type="button" className="pdv-mobile-review" disabled={!cart.length || cartLocked} aria-expanded={reviewingSale} onClick={() => { setMobileSearchOpen(false); if (reviewingSale) goToSaleSection(paymentSectionRef.current); else setReviewOpen(true); }}><strong>{money.format(chargeTotal)}</strong><span>Revisar venda</span></button>
       </nav>}

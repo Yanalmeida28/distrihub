@@ -1,25 +1,32 @@
-.partner-panel .pdv-checkout-layout .pdv-mobile-price-table {
+.partner-panel .pdv-mobile-actions > .pdv-mobile-price-table {
   display: none;
 }
 
 @media (width < 768px) {
-  .partner-panel .pdv-checkout-layout .pdv-mobile-price-table {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-block: 8px;
-    color: var(--dh-text-secondary);
-    font-size: 13px;
+  .partner-panel .pdv-mobile-actions > .pdv-mobile-price-table {
+    display: block;
+    flex: 1.2 1 0;
+    min-width: 92px;
+    min-height: 52px;
+    padding-inline: 5px;
+    border: 1px solid var(--dh-blue);
+    border-radius: 8px;
+    background: var(--dh-blue-soft);
+    color: var(--dh-text);
+    font-weight: 600;
   }
 
-  .partner-panel .pdv-mobile-price-table select {
-    min-height: 44px;
-    padding: 6px 10px;
-    border: 1px solid var(--dh-border);
-    border-radius: var(--dh-radius-sm);
-    background: var(--dh-surface);
-    color: var(--dh-text);
+  .partner-panel .pdv-mobile-actions > .pdv-mobile-price-table:focus-visible {
+    outline: 3px solid var(--dh-blue);
+    outline-offset: 2px;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-review-client-type {
+    display: none;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-customer-fields > .pdv-search-picker {
+    grid-column: 1 / -1;
   }
 
   .partner-panel .pdv-checkout-layout[data-mobile-review="false"] :is(
@@ -105,5 +112,130 @@
 
   .partner-panel .pdv-heading-row[data-cash-status="open"] .pdv-cash-context > span {
     flex-basis: auto;
+  }
+}
+
+.pdv-checkout-layout .pdv-cart-table .pdv-quantity-arrow {
+  display: none;
+}
+
+.pdv-checkout-layout .pdv-cart-table .pdv-quantity-desktop {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+@media (width < 768px) {
+  .partner-panel .pdv-checkout-layout .pdv-cart-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table tbody {
+    display: grid;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content minmax(5rem, .7fr);
+    align-items: center;
+    gap: 4px 8px;
+    height: auto;
+    min-width: 0;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Produto"] strong {
+    display: block;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Preço unitário"] {
+    font-size: 14px;
+    font-weight: 650;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Preço unitário"] input {
+    width: 100%;
+    max-width: 100%;
+    text-align: end;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-item-controls {
+    display: grid;
+    grid-template-columns: minmax(24px, auto) 44px;
+    gap: 2px 3px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-item-controls b {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    font-size: 14px;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table .pdv-item-controls button {
+    grid-column: 2;
+    width: 44px;
+    min-width: 44px;
+    height: 32px;
+    min-height: 32px;
+    color: var(--dh-accent-text);
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-item-controls .pdv-quantity-up {
+    grid-row: 1;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-item-controls .pdv-quantity-down {
+    grid-row: 2;
+  }
+
+  .pdv-checkout-layout .pdv-cart-table .pdv-quantity-arrow {
+    display: block;
+  }
+
+  .pdv-checkout-layout .pdv-cart-table .pdv-quantity-desktop {
+    display: none;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Subtotal"] {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    color: var(--dh-text-secondary);
+    font-size: 12px;
+    text-align: end;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table [data-label="Subtotal"]::before {
+    content: 'Subtotal ';
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table tr > td:last-child:not(.empty-row) {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .partner-panel .pdv-checkout-layout .pdv-cart-table .empty-row {
+    grid-column: 1 / -1;
   }
 }

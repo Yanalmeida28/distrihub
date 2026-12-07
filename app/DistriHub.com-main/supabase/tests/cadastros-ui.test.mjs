@@ -16,10 +16,10 @@ vm.runInNewContext(compile(await readFile(new URL('../../src/lib/productNames.ts
 const invoice={invoiceKey:'1'.repeat(44),supplier:{name:'Fornecedor',document:'12345678000199'},items:[{name:'Produto',sku:'P1',qty:2,cost:12.5}]};
 const exports={};
 vm.runInNewContext(compile(await readFile(new URL('../../src/components/partner/CadastrosModule.tsx',import.meta.url),'utf8')+'\nexports.Suppliers=SuppliersSubTab;exports.Xml=XmlSubTab;exports.Categories=CategoriesSubTab;exports.Combos=CombosSubTab;exports.Profile=CustomerProfileModal;exports.Products=ProductsSubTab;exports.Replenishment=ReplenishmentSubTab;'),{
- exports,Error,crypto:{randomUUID},document:{body:{}},window:{confirm:()=>true,innerWidth:1024,innerHeight:768},require(name){
+ exports,Error,crypto:{randomUUID},document:{body:{},addEventListener(){},removeEventListener(){}},window:{confirm:()=>true,innerWidth:1024,innerHeight:768},require(name){
   if(name==='react-dom')return {createPortal:children=>children};
   if(name==='./CustomerCnpjLookup')return {CustomerCnpjLookup:()=>null};
-  if(name==='./ImportExportModule')return {ExportButtons:()=>null};
+  if(name==='./ImportExportModule')return {ExportButtons:({ target })=>React.createElement('div', { 'data-exports': target })};
   if(name==='../../lib/cadastroXml')return {parseStockXml:()=>invoice};
   if(name==='./CustomerPhoto')return {CustomerPhoto:()=>null};
   if(name==='./ProductPhotoField')return {ProductPhotoField:()=>null};
@@ -66,6 +66,23 @@ test('product list remains usable while suppliers load and prevents saving an in
  await act(async()=>renderer.update(React.createElement(exports.Products,{...props,suppliersReady:true})));
  assert.equal(save().props.disabled,false);
 });
+test('the mobile product menu groups new registration and allowed exports', async () => {
+ const props = { products: [], allProducts: [], branches: [], selectedBranchId: 'branch', categories: [],
+   suppliers: [], onAddProduct: async () => {}, findProductDuplicates: async () => [] };
+ await act(async () => { renderer = TestRenderer.create(React.createElement(exports.Products, props)); });
+ const toggle = () => renderer.root.findByProps({ 'aria-label': 'Opções de produtos' });
+ const menu = () => renderer.root.findByProps({ className: 'cadastros-product-menu-content' });
+ assert.equal(menu().props['data-open'], false);
+ assert.equal(menu().findAllByProps({ 'data-exports': 'produtos' }).length, 0);
+ await act(async () => renderer.update(React.createElement(exports.Products, { ...props, canExport: true })));
+ await act(async () => toggle().props.onClick());
+ assert.equal(menu().props['data-open'], true);
+ assert.ok(menu().findByProps({ 'data-exports': 'produtos' }));
+ await act(async () => menu().findByProps({ className: 'rma-advance-btn cadastros-product-menu-new' }).props.onClick());
+ assert.equal(menu().props['data-open'], false);
+ assert.ok(renderer.root.findByType('form'));
+});
+
 test('product registration keeps SKU and barcode independent and reader Enter does not submit',async()=>{
  let payload;
  await act(async()=>{renderer=TestRenderer.create(React.createElement(exports.Products,{products:[],allProducts:[],branches:[],selectedBranchId:'branch',categories:[],suppliers:[],segment:'assistencia',onAddSupplier:async()=>{},onAddProduct:async value=>{payload=value;},findProductDuplicates:async()=>[],onUpdateProduct:async()=>{},onDeleteProduct:async()=>{}}));});
@@ -209,6 +226,34 @@ test('category failure is visible and keeps the draft; concurrent submits run on
  let operation;await act(async()=>{operation=submit();submit();});assert.equal(calls,1);
  await act(async()=>{reject(new Error('Permissão negada'));await operation;});
  assert.equal(renderer.root.findByType('form').findByType('input').props.value,'Categoria nova');assert.match(rendered(),/Permissão negada/);
+});
+
+test('a busca do combo preserva itens selecionados e Cancelar fecha o formulário', async () => {
+ const products = [{ id: 'p1', name: 'Café', sku: 'C100' }, { id: 'p2', name: 'Caneca', sku: 'K210' }];
+ let saves = 0;
+ await act(async () => { renderer = TestRenderer.create(React.createElement(exports.Combos, {
+  products, combos: [], onAdd: async () => { saves++; }, onDelete: async () => {},
+ })); });
+ await act(async () => renderer.root.findByType('button').props.onClick());
+ const field = () => renderer.root.findByProps({ 'aria-label': 'Buscar produto para o combo' });
+ const findButton = label => renderer.root.findAllByType('button')
+  .find(button => button.children.some(child => typeof child === 'string' && child.includes(label)));
+ const choices = () => renderer.root.findAllByType('button').filter(button => button.props.className?.startsWith('picker-item '));
+ await act(async () => field().props.onChange({ target: { value: 'cafe' } }));
+ assert.equal(choices().length, 1);
+ await act(async () => choices()[0].props.onClick());
+ await act(async () => field().props.onChange({ target: { value: 'K210' } }));
+ assert.match(choices()[0].findByType('strong').children.join(''), /Caneca/);
+ await act(async () => findButton('Ver selecionados').props.onClick());
+ assert.equal(choices().length, 1);
+ assert.match(choices()[0].findByType('strong').children.join(''), /Café/);
+ assert.equal(choices()[0].props['aria-pressed'], true);
+ await act(async () => findButton('Cancelar').props.onClick());
+ assert.equal(renderer.root.findAllByType('form').length, 0);
+ assert.equal(saves, 0);
+ await act(async () => renderer.root.findByType('button').props.onClick());
+ assert.equal(field().props.value, '');
+ assert.equal(choices().find(choice => choice.props['aria-pressed']).findByType('strong').children.join(''), 'Café');
 });
 
 test('kit rejects negative price and stale products from a previous branch',async()=>{

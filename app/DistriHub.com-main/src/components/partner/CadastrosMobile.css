@@ -170,11 +170,6 @@
     display: inline;
   }
 
-  .partner-panel .cadastros-scope .product-list-table .product-with-photo > td.product-stock-status {
-    grid-column: 2;
-    grid-row: 3;
-  }
-
   .partner-panel .cadastros-scope .product-list-table .stock-ok {
     --product-stock-tone: #5eead4;
   }
@@ -289,5 +284,142 @@
   .partner-panel .cadastros-scope .supplier-directory .directory-card-table .supplier-actions-cell {
     margin-top: 6px;
     padding-top: 10px;
+  }
+}
+
+.partner-panel .cadastros-scope :is(.cadastros-product-menu-trigger, .cadastros-product-menu-new, .cadastros-product-menu-heading) {
+  display: none;
+}
+
+@media (width < 768px) {
+  .partner-panel .cadastros-scope .product-list-toolbar > [data-mobile-hidden="true"],
+  .partner-panel .cadastros-scope .cadastros-product-menu-content[data-open="false"] {
+    display: none;
+  }
+
+  .cadastros-product-menu { position: relative; }
+
+  .partner-panel .cadastros-scope .cadastros-product-menu-trigger {
+    display: inline-grid;
+    width: 44px;
+    padding: 0;
+    justify-items: center;
+  }
+
+  .cadastros-product-menu-content {
+    display: grid;
+    gap: 8px;
+    position: absolute;
+    z-index: 25;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + 6px);
+    width: min(220px, calc(100vw - 40px));
+    padding: 8px;
+    border: 1px solid var(--dh-border);
+    border-radius: var(--dh-radius, 10px);
+    background: var(--dh-surface);
+    box-shadow: 0 8px 20px rgb(0 0 0 / 22%);
+  }
+
+  .partner-panel .cadastros-scope .cadastros-product-menu-new {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .partner-panel .cadastros-scope .cadastros-product-menu-heading {
+    display: block;
+    margin: 0 0 6px;
+    color: var(--dh-text-secondary);
+  }
+
+  .cadastros-product-menu-exports {
+    padding-top: 8px;
+    border-top: 1px solid var(--dh-border);
+  }
+}
+
+.partner-panel .combo-product-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.partner-panel .combo-product-picker legend {
+  margin-bottom: 8px;
+  font-weight: 650;
+}
+
+.combo-picker-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.combo-picker-tools input {
+  flex: 1 1 165px;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.combo-picker-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(36dvh, 320px);
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+}
+
+.combo-picker-list:empty { display: none; }
+
+.partner-panel .cadastros-scope .combo-picker-list .picker-item {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  text-align: start;
+}
+
+.combo-picker-item-label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.combo-picker-item-label small { color: var(--dh-text-secondary); }
+.combo-picker-list .picker-item svg { flex-shrink: 0; }
+
+.partner-panel .combo-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dh-border);
+}
+
+.partner-panel .combo-form-actions > button {
+  min-height: 44px;
+  margin: 0;
+  width: auto;
+}
+
+@media (width < 768px) {
+  .partner-panel .combo-form-actions {
+    padding-bottom: 12px;
+  }
+
+  .partner-panel .combo-form-actions > button {
+    flex: 1 1 110px;
   }
 }

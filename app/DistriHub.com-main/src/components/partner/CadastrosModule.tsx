@@ -6,7 +6,7 @@ import {
   Boxes, FileText, Package, Plus, Tag, Trash2, Upload, Users,
   Building2, Layers, QrCode, X, History,
   IdCard, MapPin, Wallet, Phone, Save, UserCircle, MoreVertical, Pencil,
-  Check, TrendingUp, AlertTriangle, Activity, Image as PhotoIcon,
+  Check, TrendingUp, AlertTriangle, Activity, Image as PhotoIcon, Menu,
 } from 'lucide-react';
 import type {
   PartnerProduct, PartnerCategory, PartnerSupplier,
@@ -356,6 +356,46 @@ function MobileExportControls({ children }: { children: React.ReactNode }) {
   </>;
 }
 
+function ProductToolbarMenu({ onCreate, createLabel, children }: {
+  onCreate?: () => void;
+  createLabel: string;
+  children?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+
+  return <div className="cadastros-product-menu" ref={menu} onKeyDown={event => {
+    if (event.key !== 'Escape' || !open) return;
+    setOpen(false);
+    trigger.current?.focus();
+  }}>
+    <button ref={trigger} type="button" className="rma-advance-btn cadastros-product-menu-trigger"
+      aria-label="Opções de produtos" aria-expanded={open} onClick={() => setOpen(current => !current)}>
+      <Menu size={20} aria-hidden="true" />
+    </button>
+    <div className="cadastros-product-menu-content" data-open={open}>
+      {onCreate && <button type="button" className="rma-advance-btn cadastros-product-menu-new" onClick={() => {
+        setOpen(false);
+        onCreate();
+      }}><Plus size={16} aria-hidden="true" /> {createLabel}</button>}
+      {children && <div className="cadastros-product-menu-exports">
+        <small className="cadastros-product-menu-heading">Exportar</small>
+        {children}
+      </div>}
+    </div>
+  </div>;
+}
+
 function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsService = false, isActive = true, products, allProducts, branches, selectedBranchId, categories, suppliers, onAddSupplier, onAddProduct, findProductDuplicates, onUpdateProduct, onDeleteProduct }: {
   canExport?: boolean;
   suppliersReady?: boolean;
@@ -555,12 +595,14 @@ function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsSer
             enterKeyHint="search" value={productSearch}
             onChange={event => { setProductSearch(event.target.value); setProductPage(1); }} />
         </div>}
-        <button className="module-action-btn" aria-label={showForm ? 'Cancelar' : `Novo ${itemLabel}`} onClick={() => setShowForm(!showForm)}>
-          {showForm ? 'Cancelar' : <><Plus size={16} /> <span>Novo<span className="cadastros-title-desktop"> {itemLabel}</span></span></>}
+        <button type="button" className="module-action-btn" data-mobile-hidden={!showForm || undefined}
+          aria-label={showForm ? 'Cancelar' : `Novo ${itemLabel}`} onClick={() => setShowForm(!showForm)}>
+          {showForm ? 'Cancelar' : <><Plus size={16} /> <span>Novo {itemLabel}</span></>}
         </button>
-        {canExport && <MobileExportControls>
-          <ExportButtons allowed={canExport} target="produtos" products={products} customers={[]} />
-        </MobileExportControls>}
+        {(!showForm || canExport) && <ProductToolbarMenu createLabel={defaultIsService ? 'Novo serviço' : 'Novo produto'}
+          onCreate={showForm ? undefined : () => setShowForm(true)}>
+          {canExport && <ExportButtons allowed={canExport} target="produtos" products={products} customers={[]} />}
+        </ProductToolbarMenu>}
       </div>
       {deleteError && <p role="alert" className="otp-error-msg">{deleteError}</p>}
       {productNotice && <p role="status">{productNotice}</p>}
@@ -1174,6 +1216,21 @@ function CombosSubTab({ combos, products, onAdd, onDelete }: {
   const [name, setName] = useSessionDraftState('combos:name', '');
   const [price, setPrice] = useSessionDraftState('combos:price', '');
   const [selected, setSelected] = useSessionDraftState<string[]>('combos:selected-products', []);
+  const [productQuery, setProductQuery] = useState('');
+  const [onlySelected, setOnlySelected] = useState(false);
+  const [productLimit, setProductLimit] = useState(30);
+  const searchTerm = normalizeProductName(productQuery);
+  const matchingProducts = products.filter(product => {
+    if (onlySelected) return selected.includes(product.id);
+    return [product.name, product.sku, product.barcode].some(value => normalizeProductName(value).includes(searchTerm));
+  });
+
+  function closeForm() {
+    setProductQuery('');
+    setOnlySelected(false);
+    setProductLimit(30);
+    setShowForm(false);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -1184,7 +1241,7 @@ function CombosSubTab({ combos, products, onAdd, onDelete }: {
       return { product_id: pid, name: p?.name ?? '', quantity: 1 };
     });
     await runAction(async () => { await onAdd({ name: name.trim(), price: Number(price), items, active: true });
-    setName(''); setPrice(''); setSelected([]); setShowForm(false);
+    setName(''); setPrice(''); setSelected([]); closeForm();
     });
   }
 
@@ -1195,37 +1252,61 @@ function CombosSubTab({ combos, products, onAdd, onDelete }: {
   return (
     <div>
       {actionError && <p role="alert" className="otp-error-msg">{actionError}</p>}
-      <button className="module-action-btn" onClick={() => setShowForm(!showForm)}>
-        {showForm ? 'Cancelar' : <><Plus size={16} /> Novo Combo / Kit</>}
-      </button>
+      {!showForm && <button type="button" className="module-action-btn" onClick={() => setShowForm(true)}>
+        <Plus size={16} aria-hidden="true" /> Novo Combo / Kit
+      </button>}
       {showForm && (
-        <form className="rma-form" onSubmit={handleSubmit}>
+        <form className="rma-form combo-entry-form" onSubmit={handleSubmit}>
           <div className="form-row">
             <label>
               Nome do Combo
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: Kit Troca de Tela + Películula" required />
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: Kit Troca de Tela + Película" required />
             </label>
             <label>
               Preço Fechado
               <input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0,00" required />
             </label>
           </div>
-          <div className="product-picker">
-            <small>Selecione os itens do combo:</small>
-            <div className="product-picker-grid">
-              {products.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`picker-item ${selected.includes(p.id) ? 'selected' : ''}`}
-                  onClick={() => toggleProduct(p.id)}
-                >
-                  {p.name}
-                </button>
-              ))}
+          <fieldset className="combo-product-picker" disabled={busy}>
+            <legend>Produtos do combo</legend>
+            <div className="combo-picker-tools">
+              <input type="search" aria-label="Buscar produto para o combo" placeholder="Buscar por nome ou código"
+                value={productQuery} enterKeyHint="search" onChange={event => {
+                  setProductQuery(event.target.value);
+                  setProductLimit(30);
+                }} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+                disabled={onlySelected} />
+              <button type="button" className="rma-advance-btn" aria-pressed={onlySelected} onClick={() => {
+                setOnlySelected(value => !value);
+                setProductLimit(30);
+              }}>{onlySelected ? 'Mostrar todos' : 'Ver selecionados'} ({selected.length})</button>
             </div>
+            <ul className="combo-picker-list" aria-label={onlySelected ? 'Produtos selecionados' : 'Produtos disponíveis'}>
+              {matchingProducts.slice(0, productLimit).map(product => {
+                const checked = selected.includes(product.id);
+                return <li key={product.id}>
+                  <button type="button" className={`picker-item ${checked ? 'selected' : ''}`}
+                    aria-pressed={checked} onClick={() => toggleProduct(product.id)}>
+                    <span className="combo-picker-item-label">
+                      <strong>{product.name}</strong>
+                      {product.sku && <small>SKU {product.sku}</small>}
+                    </span>
+                    {checked ? <Check size={19} aria-hidden="true" /> : <Plus size={19} aria-hidden="true" />}
+                  </button>
+                </li>;
+              })}
+              {matchingProducts.length > productLimit && <li>
+                <button type="button" className="rma-advance-btn" onClick={() => setProductLimit(value => value + 30)}>Mostrar mais produtos</button>
+              </li>}
+            </ul>
+            {matchingProducts.length === 0 && <p className="empty-row" role="status">
+              {onlySelected ? 'Nenhum produto selecionado.' : 'Nenhum produto encontrado.'}
+            </p>}
+          </fieldset>
+          <div className="combo-form-actions">
+            <button type="button" className="rma-advance-btn" disabled={busy} onClick={closeForm}>Cancelar</button>
+            <button type="submit" disabled={busy} className="module-submit-btn">Criar combo</button>
           </div>
-          <button type="submit" disabled={busy} className="module-submit-btn">Criar combo</button>
         </form>
       )}
       <div className="combo-list">

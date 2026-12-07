@@ -359,6 +359,22 @@ test('routine opening and balanced closing do not show supervisor authorization'
  assert.equal(renderer.root.findAllByProps({ type: 'password' }).length, 0);
 });
 
+test('a sessão gerencial autoriza o fechamento com diferença sem pedir outro PIN', async () => {
+ const h = await harness({ snapshot: { actor_key: 'owner', sessions: [ownerSession], movements: [], can_manage: true } });
+ const closing = renderer.root.findAllByType('form').find(form =>
+  form.findAllByType('h4').some(heading => heading.children.includes('Fechar caixa')));
+ const [counted, notes] = closing.findAllByType('input');
+ await act(async () => counted.props.onChange({ target: { value: '99,99' } }));
+ await act(async () => notes.props.onChange({ target: { value: 'Diferença na conferência' } }));
+ assert.equal(renderer.root.findAllByProps({ type: 'password' }).length, 0);
+ await act(async () => submit(closing));
+ const operation = h.calls.find(call => call.name === 'mutate_partner_cash_register');
+ assert.equal(operation.args.p_supervisor_id, null);
+ assert.equal(operation.args.p_supervisor_pin, null);
+ assert.equal(operation.args.p_action, 'fechar');
+ assert.equal(operation.args.p_reason, 'Diferença na conferência');
+});
+
 test('cash loads sale items for the selected drawer and enables a complete print only after confirmation', async () => {
  const sale = { id:randomUUID(), branch_id:'branch', customer_name:'Cliente', total:50, status:'concluida' };
  const movement = { id:randomUUID(), session_id:employeeSession.id, sale_id:sale.id, kind:'venda',

@@ -163,6 +163,43 @@ test('mobile shortcuts navigate and focus without submitting or changing the sal
   assert.equal(renderer.root.findAllByProps({ 'aria-label': 'Atalhos da venda' }).length, 0);
 });
 
+test('o seletor ao lado de Buscar troca a tabela e atualiza o carrinho', async () => {
+  await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.Checkout, {
+    ...props, products: [{ ...props.products[0], wholesale_price: 80 }],
+  })); });
+  const shortcuts = renderer.root.findByProps({ 'aria-label': 'Atalhos da venda' });
+  const [search, selector] = shortcuts.children;
+  assert.equal(search.findByType('span').children[0], 'Buscar');
+  assert.equal(selector.props['aria-label'], 'Tipo de cliente no PDV');
+  assert.equal(selector.props.value, 'varejo');
+  await act(async () => renderer.root.findByProps({ className: 'pdv-product-card' }).props.onClick());
+  await act(async () => selector.props.onChange({ target: { value: 'atacado' } }));
+  assert.equal(selector.props.value, 'atacado');
+  assert.equal(controls().findByProps({ 'aria-label': 'Tabela de preços da venda' }).props.value, 'atacado');
+  assert.match(shortcuts.findByProps({ className: 'pdv-mobile-review' }).findByType('strong').children.join(''), /80,00/);
+});
+
+test('as setas do carrinho alteram a quantidade e atualizam o subtotal respeitando o estoque', async () => {
+  await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.Checkout, {
+    ...props, products: [{ ...props.products[0], stock: 2 }],
+  })); });
+  await act(async () => renderer.root.findByProps({ className: 'pdv-product-card' }).props.onClick());
+  const quantity = renderer.root.findByProps({ 'data-label': 'Quantidade' });
+  const up = quantity.findByProps({ 'aria-label': 'Aumentar quantidade de Produto' });
+  const down = quantity.findByProps({ 'aria-label': 'Diminuir quantidade de Produto' });
+  const subtotal = () => renderer.root.findByProps({ 'data-label': 'Subtotal' }).children.join('');
+  assert.equal(up.props.className, 'pdv-quantity-up');
+  assert.equal(down.props.className, 'pdv-quantity-down');
+  await act(async () => up.props.onClick());
+  assert.equal(quantity.findByType('b').children[0], '2');
+  assert.match(subtotal(), /200,00/);
+  await act(async () => up.props.onClick());
+  assert.equal(quantity.findByType('b').children[0], '2');
+  await act(async () => down.props.onClick());
+  assert.equal(quantity.findByType('b').children[0], '1');
+  assert.match(subtotal(), /100,00/);
+});
+
 test('checkout enables cart scrolling starting with six products', async () => {
   const products = Array.from({ length: 6 }, (_, index) => ({
     id: `product-${index}`,

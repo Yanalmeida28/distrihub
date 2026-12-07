@@ -123,7 +123,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     setActorKey(''); setCanManage(false); setSharedCheckout(false); setCanViewOverview(false); setCashSales([]); setLoadReportItems(false); setReportItems(null); setReportError(null);
     setHistory(null); setShowClosed(false); setClosedPage(0); setHistorySelection(null);
     refundReadId.current++; setRefundData(null); setRefundReading(false); setRefundReadError('');
-    setSelectedId(''); setExpandedSale(null); setSupervisorPin(''); setCounted(''); setNotes('');
+    setSelectedId(''); setExpandedSale(null); setSupervisorId(''); setSupervisorPin(''); setCounted(''); setNotes('');
     setOpening('0'); setAmount(''); setKind('sangria'); setReason(''); setSupervisorId('');
     setRefundSaleId(''); setRefundMethod(''); setRefundAmount(''); setRefundReason('');
     setPending(null);
@@ -324,15 +324,15 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
           p_refund_method: request.paymentMethod ?? null,
           p_amount: request.amount,
           p_reason: request.reason,
-          p_supervisor_id: supervisorId || null,
-          p_supervisor_pin: supervisorPin || null,
+          p_supervisor_id: canManage ? null : supervisorId || null,
+          p_supervisor_pin: canManage ? null : supervisorPin || null,
           p_request_id: request.id,
         })
         : await supabase.rpc(request.supervised ? 'supervised_mutate_partner_cash_register' : 'mutate_partner_cash_register', {
           p_action: request.action, p_branch_id: branchId, p_salesperson_id: operatorId, p_pin: operatorPin,
           p_session_id: request.sessionId,
           p_amount: request.amount, p_kind: request.kind, p_reason: request.reason,
-          p_supervisor_id: supervisorId || null, p_supervisor_pin: supervisorPin || null,
+          p_supervisor_id: canManage ? null : supervisorId || null, p_supervisor_pin: canManage ? null : supervisorPin || null,
           p_request_id: request.id,
         });
       if (error) {
@@ -366,9 +366,10 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
   }
 
   function authorization() {
+    if (canManage) return null;
     return <div className="cash-fields">
       <label>Responsável (gerente ou administrador)<select value={supervisorId} onChange={e => setSupervisorId(e.target.value)} disabled={busy}>
-        <option value="">Operador atual, se autorizado</option>
+        <option value="">Selecione o responsável</option>
         {managers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select></label>
       <label>PIN do responsável<input type="password" autoComplete="off" value={supervisorPin} onChange={e => setSupervisorPin(e.target.value)} disabled={busy} /></label>
@@ -406,7 +407,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
     </section>}
     {loading && !hasSnapshot.current ? <p>Carregando caixa...</p> : <>
       {!current && !error && otherOpenSessions.length > 0 && <p role="status">{sharedCheckout ? 'Há um caixa aberto nesta filial que pode receber suas vendas.' : 'Abra seu próprio caixa antes de finalizar uma venda.'}</p>}
-      {!current && !managedSessionId && actorKey && <section className="cash-card"><h4>Abrir caixa</h4><p>Informe o dinheiro disponível para troco. Seu PIN de operador já identifica a abertura. Pré-vendas não entram no saldo até serem finalizadas.</p>
+      {!current && !managedSessionId && actorKey && <section className="cash-card"><h4>Abrir caixa</h4><p>Informe o dinheiro disponível para troco. A abertura é registrada no nome do operador conectado. Pré-vendas não entram no saldo até serem finalizadas.</p>
         <form onSubmit={e => { e.preventDefault(); void mutate('abrir'); }} className="cash-fields">
           <label>Troco inicial (R$)<input inputMode="decimal" value={opening} onChange={e => setOpening(e.target.value)} disabled={busy || loading} required /></label>
           <button className="module-submit-btn" disabled={busy || loading || Boolean(pending)}>{busy ? 'Aguarde...' : 'Abrir caixa'}</button>
@@ -456,7 +457,7 @@ export function CashRegisterModule({ timeZone, branchId, branchName, scopeKey, s
           <h4>Fechar caixa</h4><p>Dinheiro esperado: <strong>{money.format(currentExpected)}</strong></p>
           <div className="cash-fields"><label>Dinheiro contado (R$)<input inputMode="decimal" value={counted} onChange={e => setCounted(e.target.value)} required disabled={busy} /></label>
             <label>Observação / justificativa da diferença<input value={notes} onChange={e => setNotes(e.target.value)} maxLength={500} disabled={busy} /></label></div>
-          {closingHasDifference && <><p>O valor contado difere do esperado. Informe o motivo e a autorização para fechar.</p>{authorization()}</>}
+          {closingHasDifference && <><p>O valor contado difere do esperado. {canManage ? 'Informe o motivo para fechar.' : 'Informe o motivo e a autorização para fechar.'}</p>{authorization()}</>}
           <button className="module-submit-btn" disabled={busy}>Confirmar fechamento</button>
         </form>
         </fieldset>
