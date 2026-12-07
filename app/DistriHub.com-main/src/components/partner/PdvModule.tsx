@@ -598,6 +598,8 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   }, [search, selectedBranchId]);
   const [cart, setCart] = useSessionDraftState<{ product_id: string; name: string; quantity: number; unit_price: number }[]>('checkout:cart', rescuedSale?.items ?? []);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [revealedCartItem, setRevealedCartItem] = useState<string | null>(null);
+  const cartTouch = useRef<{ id: string; x: number; y: number } | null>(null);
   const reviewingSale = reviewOpen && cart.length > 0;
   useEffect(() => {
     if (!cart.length) setReviewOpen(false);
@@ -1142,7 +1144,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
         <div className="pdv-right" role="region" aria-label="Opções da venda">
           <section ref={cartSectionRef} tabIndex={-1} className="pdv-cart-main" aria-label="Carrinho">
           <div className="pdv-cart-header">
-            <h4>Carrinho · {cart.reduce((count, item) => count + item.quantity, 0)} itens</h4>
+            <h4>Carrinho · {cart.reduce((count, item) => count + item.quantity, 0)} {cart.reduce((count, item) => count + item.quantity, 0) === 1 ? 'item' : 'itens'}</h4>
             {cart.length > 0 && (
               <button className="rma-advance-btn danger" onClick={() => updateCart([])}>
                 <X size={14} /> Limpar
@@ -1158,7 +1160,24 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
               <tr><td colSpan={5} className="empty-row">Carrinho vazio. Toque em um produto para começar.</td></tr>
             ) : (
               cart.map((item) => (
-                <tr key={item.product_id}>
+                <tr key={item.product_id} data-cart-revealed={revealedCartItem === item.product_id}
+                  onTouchStart={event => {
+                    cartTouch.current = null;
+                    if (cartLocked || !window.matchMedia('(width < 768px)').matches || (event.target as Element).closest('button, input')) return;
+                    const touch = event.touches[0];
+                    if (event.touches.length === 1 && touch) cartTouch.current = { id: item.product_id, x: touch.clientX, y: touch.clientY };
+                  }}
+                  onTouchCancel={() => { cartTouch.current = null; }}
+                  onTouchEnd={event => {
+                    const start = cartTouch.current;
+                    cartTouch.current = null;
+                    const touch = event.changedTouches[0];
+                    if (!start || !touch || start.id !== item.product_id || cartLocked) return;
+                    const dx = touch.clientX - start.x;
+                    const dy = touch.clientY - start.y;
+                    if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+                    setRevealedCartItem(dx < 0 ? item.product_id : null);
+                  }}>
                   <td data-label="Produto">
                     <strong title={item.name}>{item.name}</strong>
                   </td>
@@ -1177,7 +1196,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
                   </div></td>
                   <td data-label="Preço unitário">{canEditPrice ? <SalePriceInput value={item.unit_price} name={item.name} disabled={isCheckingOut || hasPendingSale} onChange={value => updateCart(previous => previous.map(row => row.product_id === item.product_id ? { ...row, unit_price: value } : row))} /> : money.format(item.unit_price)}</td>
                   <td data-label="Subtotal">{money.format(item.unit_price * item.quantity)}</td>
-                  <td><button className="pdv-remove" disabled={cartLocked} aria-label={`Remover ${item.name}`} onClick={() => removeFromCart(item.product_id)}><Trash2 size={16} /></button></td>
+                  <td className="pdv-cart-remove-cell"><button className="pdv-remove" disabled={cartLocked} aria-label={`Remover ${item.name}`} onClick={() => { setRevealedCartItem(null); removeFromCart(item.product_id); }}><Trash2 size={16} /></button></td>
                 </tr>
               ))
             )}
