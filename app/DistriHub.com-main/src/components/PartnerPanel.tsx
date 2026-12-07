@@ -275,6 +275,20 @@ const mobileSections = [
   { id: 'ajustes', label: 'Ajustes', icon: Settings },
 ] satisfies readonly PartnerMobileDestination[];
 
+const mobileCadastroItems: readonly { id: CadastroSubTab; label: string; icon: typeof Boxes }[] = [
+  { id: 'produtos', label: 'Produtos e serviços', icon: Package },
+  { id: 'categorias', label: 'Categorias', icon: Tag },
+  { id: 'clientes', label: 'Clientes', icon: Users },
+  { id: 'fornecedores', label: 'Fornecedores', icon: Building2 },
+  { id: 'combos', label: 'Combos e kits', icon: Boxes },
+  { id: 'modificadores', label: 'Modificadores', icon: Layers },
+  { id: 'reposicao', label: 'Reposição de estoque', icon: Package },
+  { id: 'tabelas-precos', label: 'Tabelas de preços', icon: Tag },
+  { id: 'vendedores', label: 'Colaboradores', icon: Users },
+  { id: 'importar', label: 'Importar e exportar', icon: FileText },
+  { id: 'xml', label: 'Entrada via XML', icon: FileText },
+];
+
 const mobileModuleLabels: Partial<Record<Tab, string>> = {
   caixa: 'Controle de caixa', historico: 'Histórico de vendas', rma: 'Devoluções e RMA',
 };
@@ -1839,9 +1853,12 @@ export function PartnerPanel({
     </button>
   </>;
   const headerTab = visibleTabs.find(tab => tab.id === activeTab);
+  const mobileCadastroTitle = mobileNavigationEnabled && headerTab?.id === 'cadastros' && mobileReturnDirectory.current === 'cadastros'
+    ? mobileCadastroItems.find(item => item.id === (cadastroShortcut ?? cadastroDataScope))?.label
+    : undefined;
   const mobileHeaderTitle = accessLocked ? 'Selecionar operador' : openMobileDirectory ? mobileSections.find(section => section.id === openMobileDirectory)?.label
     : helpOpen ? 'Ajuda' : mobileNavigationEnabled && activeTab === 'pedidos' && catalogOrdersShortcut ? 'Pedidos do catálogo'
-    : headerTab && (mobileMenuLabels[headerTab.id] ?? headerTab.label);
+    : mobileCadastroTitle ?? (headerTab && (mobileMenuLabels[headerTab.id] ?? headerTab.label));
   const activeMobileSection = openMobileDirectory ?? (helpOpen ? 'ajustes'
     : activeTab === 'pedidos' && catalogOrdersShortcut ? 'catalogo'
     : headerTab && mobileTabSections[headerTab.id]);
@@ -1888,18 +1905,12 @@ export function PartnerPanel({
   function mobileMenuGroups(section: PartnerMobileSection): PartnerMobileItem[][] {
     if (section === 'cadastros') {
       if (!visibleTabs.some(tab => tab.id === 'cadastros')) return [];
-      const entries: { id: CadastroSubTab; label: string; icon: typeof Boxes }[] = [
-        { id: 'produtos', label: 'Produtos e serviços', icon: Package },
-        { id: 'categorias', label: 'Categorias', icon: Tag },
-        { id: 'clientes', label: 'Clientes', icon: Users },
-        { id: 'fornecedores', label: 'Fornecedores', icon: Building2 },
-        { id: 'combos', label: 'Combos e kits', icon: Boxes },
-        { id: 'modificadores', label: 'Modificadores', icon: Layers },
-        { id: 'reposicao', label: 'Reposição de estoque', icon: Package },
-      ];
-      if (canManagePriceLists) entries.push({ id: 'tabelas-precos', label: 'Tabelas de preços', icon: Tag });
-      if (identity && !identity.salespersonId && saas.subscription?.effective_plan === 'basico') entries.push({ id: 'vendedores', label: 'Colaboradores', icon: Users });
-      if (canImportExport) entries.push({ id: 'importar', label: 'Importar e exportar', icon: FileText }, { id: 'xml', label: 'Entrada via XML', icon: FileText });
+      const entries = mobileCadastroItems.filter(({ id }) => {
+        if (id === 'tabelas-precos') return canManagePriceLists;
+        if (id === 'vendedores') return identity && !identity.salespersonId && saas.subscription?.effective_plan === 'basico';
+        if (id === 'importar' || id === 'xml') return canImportExport;
+        return true;
+      });
       return [entries.map(entry => ({ ...entry, onClick: () => openMobileModule('cadastros', entry.id) }))];
     }
     if (section === 'gestao') return [

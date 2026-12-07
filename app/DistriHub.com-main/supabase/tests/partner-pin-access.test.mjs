@@ -244,6 +244,12 @@ test('the real PartnerPanel groups desktop and mobile navigation across PIN and 
       .find(button => button.findByType('strong').children.includes(label));
     assert.ok(mobileItem('Produtos e serviços'));
     assert.ok(mobileItem('Categorias'));
+    await act(async () => mobileItem('Produtos e serviços').props.onClick());
+    assert.equal(title(), 'Produtos e serviços');
+    assert.equal(renderer.root.findAllByProps({ id: 'partner-mobile-sections' }).length, 0);
+    await act(async () => renderer.root.findByProps({ 'aria-label': 'Voltar' }).props.onClick());
+    assert.equal(title(), 'Cadastros');
+    assert.ok(mobileItem('Categorias'));
     await act(async () => bottomButton('Gestão').props.onClick());
     assert.equal(mobileItem('Controle de caixa'), undefined);
     await act(async () => bottomButton('Catálogo').props.onClick());

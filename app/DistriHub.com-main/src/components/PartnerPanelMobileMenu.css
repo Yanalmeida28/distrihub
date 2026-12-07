@@ -43,11 +43,15 @@
 
 @media (width < 768px) {
   .partner-panel[data-mobile-navigation="true"] {
-    --partner-mobile-nav-height: calc(61px + env(safe-area-inset-bottom, 0px));
+    --partner-mobile-nav-height: calc(74px + env(safe-area-inset-bottom, 0px));
   }
 
   .partner-panel[data-mobile-navigation="true"] .sidebar-main-inner {
     padding-bottom: calc(var(--partner-mobile-nav-height) + 16px);
+  }
+
+  .partner-panel[data-mobile-navigation="true"] .cadastros-main > .cadastros-subtab-bar {
+    display: none;
   }
 
   .partner-mobile-workspace[hidden] {
@@ -55,47 +59,90 @@
   }
 
   .partner-panel .partner-mobile-navigation {
+    --mobile-dock-base: #102947;
+    --mobile-dock-glass: linear-gradient(145deg, rgb(35 79 124 / 91%), rgb(9 28 53 / 94%) 72%);
+    --mobile-dock-edge: rgb(149 204 251 / 35%);
+    --mobile-dock-highlight: rgb(205 231 255 / 18%);
+    --mobile-dock-text: #d9ecff;
+    --mobile-dock-selected: linear-gradient(160deg, #3479b0, #1a4d83);
+    --mobile-dock-selected-text: #fff;
+    --mobile-dock-focus: #d4ebff;
+
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
     position: fixed;
-    inset-inline: 0;
-    inset-block-end: 0;
+    inset-inline-start: max(10px, env(safe-area-inset-left, 0px));
+    inset-inline-end: max(10px, env(safe-area-inset-right, 0px));
+    inset-block-end: calc(10px + env(safe-area-inset-bottom, 0px));
     z-index: 28;
     box-sizing: border-box;
-    min-height: var(--partner-mobile-nav-height);
-    padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
-    border-top: 1px solid var(--dh-border);
-    background: var(--dh-surface);
-    box-shadow: 0 -4px 20px rgb(0 0 0 / 10%);
+    max-inline-size: 544px;
+    min-height: 64px;
+    margin-inline: auto;
+    padding: 5px 4px;
+    border: 1px solid var(--mobile-dock-edge);
+    border-radius: 24px;
+    background: var(--mobile-dock-base);
+    box-shadow: inset 0 1px 0 var(--mobile-dock-highlight), 0 8px 24px rgb(4 18 35 / 24%);
+  }
+
+  .partner-panel[data-panel-theme="white"] .partner-mobile-navigation {
+    --mobile-dock-base: #d7e9fa;
+    --mobile-dock-glass: linear-gradient(145deg, rgb(233 246 255 / 94%), rgb(177 213 245 / 91%));
+    --mobile-dock-edge: rgb(62 119 171 / 35%);
+    --mobile-dock-highlight: rgb(255 255 255 / 70%);
+    --mobile-dock-text: #17354d;
+    --mobile-dock-selected: linear-gradient(160deg, #216dad, #15528b);
+    --mobile-dock-focus: #17354d;
+  }
+
+  @supports ((backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px))) {
+    .partner-panel .partner-mobile-navigation {
+      background: var(--mobile-dock-glass);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      backdrop-filter: blur(20px) saturate(150%);
+    }
   }
 
   .partner-panel .partner-mobile-navigation button {
     display: flex;
     min-width: 0;
-    min-height: 49px;
+    min-height: 52px;
     padding: 4px 1px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 4px;
-    border-radius: 9px;
+    border-radius: 18px;
     background: transparent;
-    color: var(--dh-text-secondary);
+    color: var(--mobile-dock-text);
     font-size: clamp(10px, 2.9vw, 12px);
     font-weight: 650;
     line-height: 1.1;
   }
 
   .partner-panel .partner-mobile-navigation button[aria-current="page"] {
-    color: var(--dh-accent-text);
-    background: var(--dh-blue-soft);
+    color: var(--mobile-dock-selected-text);
+    background: var(--mobile-dock-selected);
+    box-shadow: inset 0 1px 0 var(--mobile-dock-highlight);
   }
 
   .partner-panel .partner-mobile-navigation button:disabled {
-    opacity: .55;
+    opacity: .6;
   }
 
-  .partner-panel :is(.partner-mobile-navigation button, .partner-mobile-menu-item):focus-visible {
+  .partner-panel .partner-mobile-navigation button:focus-visible {
+    outline: 2px solid var(--mobile-dock-focus);
+    outline-offset: 1px;
+  }
+
+  .partner-panel .partner-mobile-navigation button[aria-current="page"]:focus-visible {
+    outline-color: var(--mobile-dock-selected-text);
+    outline-offset: -3px;
+  }
+
+  .partner-panel .partner-mobile-menu-item:focus-visible {
     outline: 2px solid var(--dh-blue);
     outline-offset: -2px;
   }
