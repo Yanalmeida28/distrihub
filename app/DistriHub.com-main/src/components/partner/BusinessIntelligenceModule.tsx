@@ -87,8 +87,8 @@ export function BusinessIntelligenceModule(props: Props) {
   if (!isActive) return null;
   return <section className="bi-module" aria-label="Inteligência Empresarial">
     <header className="bi-hero">
-      <div className="bi-hero-copy"><span className="bi-eyebrow"><Sparkles size={15} /> DECISÕES COM CONTEXTO</span>
-        <h4>Inteligência Empresarial</h4><p>Entenda os números, reconheça os sinais e planeje os próximos passos.</p>
+      <div className="bi-hero-copy"><span className="bi-eyebrow"><Sparkles size={15} /> VISÃO ESTRATÉGICA</span>
+        <h4>Inteligência Empresarial</h4>
         <span className="bi-scope"><ShieldCheck size={14} /> Visão do proprietário · {branchName}</span>
       </div>
     </header>
@@ -112,19 +112,25 @@ export function BusinessIntelligenceModule(props: Props) {
       : loading ? <p className="module-card" role="status">Conferindo dados e movimentos financeiros antes de apresentar o diagnóstico…</p>
       : <>
         <section aria-labelledby="bi-result" className="bi-section bi-period-result">
-          <div className="bi-section-heading"><Activity size={19} /><div><span className="bi-context-tag">PERÍODO SELECIONADO · {dayLabel(model.first)} a {dayLabel(model.last)}</span><h4 id="bi-result">Resultado estimado do período selecionado</h4></div></div>
+          <div className="bi-section-heading"><Activity size={19} /><div><span className="bi-context-tag">PERÍODO SELECIONADO · {dayLabel(model.first)} a {dayLabel(model.last)}</span><h4 id="bi-result">Resultado estimado do período</h4></div></div>
           <div className={`module-card bi-result-status bi-result-${model.result.status}`} role="status">
             <strong>{model.result.status === 'profit' ? 'Lucro estimado nos registros' : model.result.status === 'loss' ? 'Prejuízo estimado nos registros' : model.result.status === 'balanced' ? 'Resultado estimado em equilíbrio' : 'Resultado incompleto'}</strong>
             <span className="bi-result-value">{amount(model.result.result)}</span>
-            <p>Após devoluções, custo vendido e despesas cadastradas por vencimento. Estimativa gerencial; não comprova que todos os gastos foram informados.</p>
+            <p>Após custos, devoluções e despesas cadastradas. Confira se todos os gastos foram registrados.</p>
           </div>
           {(model.services.missingCost > 0 || model.services.missingRevenue > 0 || model.undatedServices > 0) && <p role="note">
             Há OS com dados incompletos: {model.services.missingCost} sem custo completo no período, {model.services.missingRevenue} com valor inválido e {model.undatedServices} sem data de conclusão confirmada.
           </p>}
           {model.result.expenseCount === 0 && <p className="bi-expense-warning" role="note"><AlertTriangle size={18} aria-hidden="true" /><span><strong>Sem despesas operacionais registradas no período.</strong> Isso não comprova despesa zero. Confira os lançamentos antes de interpretar o resultado.</span></p>}
         </section>
+        <div className="report-cards bi-kpi-grid bi-executive-summary">
+          <Kpi label="Faturamento" value={amount(model.currentRevenue)} note="Vendas e serviços" />
+          <Kpi label="Lucro bruto estimado" value={amount(model.profit)} note="Antes das despesas" />
+          <Kpi label="Despesas registradas" value={amount(model.result.expenses)} note="Por vencimento" />
+          <Kpi label="Margem bruta estimada" value={model.margin === null ? 'Dados insuficientes' : `${model.margin.toFixed(1)}%`} note="Antes das despesas" />
+        </div>
         <BusinessIntelligenceAttention model={model} branchName={branchName} onNavigate={onNavigate} />
-        <section className="bi-section" aria-labelledby="bi-comparison"><h4 id="bi-comparison">Comparação de faturamento do PDV</h4>
+        <details className="module-card bi-calculation"><summary>Comparação de faturamento e produtos</summary><section className="bi-section" aria-labelledby="bi-comparison"><h4 id="bi-comparison">Comparação de faturamento do PDV</h4>
           <p>{dayLabel(model.comparison.first)} a {dayLabel(model.comparison.last)} versus {dayLabel(model.comparison.previousFirst)} a {dayLabel(model.comparison.previousLast)}{model.comparison.cutoff ? ' · mesmo horário de corte: ' + model.comparison.cutoff : ' · dias encerrados'}</p>
           {model.growth === null ? <p>Histórico insuficiente. A comparação exige cobertura desde o início da referência e pelo menos cinco vendas anteriores com valores utilizáveis.</p> : <><p>{amount(model.comparisonRevenue)} versus {amount(model.previousRevenue)} · {model.growth.toFixed(1)}%</p>
             <p>Maiores contribuições observadas à redução em reais. Os registros não comprovam a causa da variação.</p>
@@ -133,7 +139,7 @@ export function BusinessIntelligenceModule(props: Props) {
             {!branchId && <><h5>Filiais</h5><ul>{model.branchReductions.map(row => <li key={row.id}>{branches.find(b => b.user_id === companyId && b.id === row.id)?.name ?? 'Sem filial identificada'} · redução de {amount(row.reduction)}</li>)}</ul></>}
           </>}
         </section>
-        <section aria-labelledby="bi-result-details" className="bi-section">
+        </details><details className="module-card bi-calculation"><summary>Detalhamento financeiro e conferências</summary><section aria-labelledby="bi-result-details" className="bi-section">
           <h4 id="bi-result-details">Detalhes do resultado após despesas</h4>
           <details className="module-card bi-calculation">
             <summary>Como o resultado foi calculado</summary>
@@ -173,7 +179,7 @@ export function BusinessIntelligenceModule(props: Props) {
           <button type="button" className="rma-advance-btn" onClick={() => onNavigate('financeiro')}>Conferir Contas a Pagar <ArrowUpRight size={14} /></button>
         </section>
 
-        <section aria-labelledby="bi-health" className="bi-section"><div className="bi-section-heading"><Activity size={19} /><div><h4 id="bi-health">Saúde do negócio</h4><p>Faturamento, lucro bruto e recebimentos; a apuração após despesas está no quadro acima.</p></div></div>
+        </details><details className="module-card bi-calculation"><summary>Saúde do negócio e qualidade dos dados</summary><section aria-labelledby="bi-health" className="bi-section"><div className="bi-section-heading"><Activity size={19} /><div><h4 id="bi-health">Saúde do negócio</h4><p>Faturamento, lucro bruto e recebimentos; a apuração após despesas está no quadro acima.</p></div></div>
           <div className="report-cards bi-kpi-grid">
             <Kpi label="Faturamento registrado" value={amount(model.currentRevenue)} note={`${model.salesCount} vendas · ${model.services.orders} OS · sem frete para repasse`} />
             <Kpi label="Lucro bruto estimado" value={amount(model.profit)} note="Vendas e OS menos os custos dos itens, antes de despesas, taxas e tributos" />
@@ -190,16 +196,16 @@ export function BusinessIntelligenceModule(props: Props) {
           </ul><p>Devoluções e créditos não equivalem automaticamente a saída de dinheiro. O lucro bruto acima não é um resultado líquido ajustado por todas as devoluções, despesas ou custos de mão de obra.</p></div>
         </section>
 
-        <section aria-labelledby="bi-alerts" className="bi-section"><div className="bi-section-heading"><AlertTriangle size={19} /><div><h4 id="bi-alerts">Alertas inteligentes</h4><p>Regras explícitas, sem IA externa: queda de vendas ≥ 20%, margem ≥ 5 p.p., vencidos, sem giro e inatividade.</p></div></div>
+        </details><section aria-labelledby="bi-alerts" className="bi-section"><div className="bi-section-heading"><AlertTriangle size={19} /><div><h4 id="bi-alerts">Alertas inteligentes</h4></div></div>
           {!model.comparisonReady && <p className="bi-hint">{model.last >= model.today ? 'Histórico insuficiente para comparar este período.' : 'Comparação de vendas e margem inconclusiva: exige histórico desde o início da referência e pelo menos cinco vendas no período anterior. Ausência de histórico não será tratada como vendas zero.'}</p>}
           {model.growth !== null && <p className="bi-hint">Faturamento: {model.growth.toFixed(1)}% no intervalo comum indicado na comparação. Quedas de margem usam custos estimados quando não há custo original.</p>}
-          <div className="bi-alert-grid">{model.alerts.map(alert => <article key={alert.id} className={`module-card bi-alert bi-alert-${alert.severity}`}><span className="bi-tag">{alert.severity === 'critical' ? 'Prioridade' : 'Atenção'}</span><h5>{alert.title}{['overdue', 'stock', 'customers'].includes(alert.id) ? ' (hoje)' : ''}</h5><p>{alert.detail}</p><p>{alert.action}</p><button type="button" className="rma-advance-btn" onClick={() => onNavigate(alert.target, alert.id === 'stock' ? 'sem-giro' : alert.id === 'customers' ? 'inativos' : alert.id === 'overdue' ? 'receber' : undefined)}>Abrir {alert.target === 'financeiro' ? 'Financeiro' : 'Relatórios'} <ArrowUpRight size={14} /></button></article>)}</div>
+          <div className="bi-alert-grid">{model.alerts.map(alert => <article key={alert.id} className={`module-card bi-alert bi-alert-${alert.severity}`}><span className="bi-tag">{alert.severity === 'critical' ? 'Prioridade' : 'Atenção'}</span><h5>{alert.title}{['overdue', 'stock', 'customers'].includes(alert.id) ? ' (hoje)' : ''}</h5><p>{alert.detail}</p><details><summary>Orientação</summary><p>{alert.action}</p></details><button type="button" className="rma-advance-btn" onClick={() => onNavigate(alert.target, alert.id === 'stock' ? 'sem-giro' : alert.id === 'customers' ? 'inativos' : alert.id === 'overdue' ? 'receber' : undefined)}>Abrir {alert.target === 'financeiro' ? 'Financeiro' : 'Relatórios'} <ArrowUpRight size={14} /></button></article>)}</div>
           {!model.alerts.length && <p className="module-card">Nenhum alerta acionado pelos dados disponíveis. Isso não certifica a saúde financeira da empresa.</p>}
           <p className="bi-hint">Clientes inativos: 90 dias sem compra concluída {branchId ? 'nesta filial' : 'na empresa'}. {model.neverPurchased} cliente(s) sem compras registradas foram separados da inatividade.</p>
         </section>
 
-        <BreakEvenPanel companyId={companyId} branchId={branchId} model={model} />
-        <section aria-labelledby="bi-goals" className="module-card bi-simulator"><div className="bi-section-heading"><Calculator size={19} /><div><h4 id="bi-goals">Simulação livre de metas e ponto de equilíbrio</h4><p>Simulação temporária para comparar outros cenários. Não salva metas nem altera suas contas.</p></div></div>
+        <details className="module-card bi-calculation"><summary>Ponto de equilíbrio e planejamento</summary><BreakEvenPanel companyId={companyId} branchId={branchId} model={model} /></details>
+        <details className="module-card bi-calculation"><summary>Simular metas</summary><section aria-labelledby="bi-goals" className="module-card bi-simulator"><div className="bi-section-heading"><Calculator size={19} /><div><h4 id="bi-goals">Simulação livre de metas e ponto de equilíbrio</h4><p>Simulação temporária para comparar outros cenários. Não salva metas nem altera suas contas.</p></div></div>
           <div className="bi-input-grid"><label>Gastos fixos do período (R$)<input inputMode="decimal" autoComplete="off" value={fixed} onChange={event => setFixed(event.target.value)} placeholder="Informe, inclusive se zero" /></label>
             <label>Margem de contribuição (%)<input inputMode="decimal" autoComplete="off" value={contribution} onChange={event => setContribution(event.target.value)} placeholder="Após custos e despesas variáveis" /></label>
             <label>Resultado operacional desejado (R$)<input inputMode="decimal" autoComplete="off" value={desired} onChange={event => setDesired(event.target.value)} placeholder="Informe zero para apenas equilibrar" /></label>
@@ -209,19 +215,19 @@ export function BusinessIntelligenceModule(props: Props) {
           <button type="button" className="rma-advance-btn" onClick={() => { setFixed(''); setContribution(''); setDesired(''); setTarget(''); }}>Limpar simulação</button><small className="bi-disclaimer">Premissas e resultados são temporários. São apagados ao sair da aba ou trocar empresa, filial ou operador.</small>
         </section>
 
-        <section aria-labelledby="bi-forecast" className="bi-section"><div className="bi-section-heading"><CalendarDays size={19} /><div><h4 id="bi-forecast">Previsão de caixa</h4><p>Vencimentos cadastrados; não garantem recebimento, não incluem vendas futuras e não representam saldo bancário.</p></div></div>
-          <div className="bi-forecast-grid">{model.forecast.windows.map(window => <article key={window.days} className="module-card bi-forecast"><span className="bi-eyebrow">PRÓXIMOS {window.days} DIAS</span><h5>Até {dayLabel(window.end)}</h5><dl><div><dt>Entradas previstas</dt><dd>{amount(window.incoming)}</dd></div><div><dt>Saídas previstas</dt><dd>{amount(window.outgoing)}</dd></div><div className="bi-forecast-total"><dt>Variação projetada</dt><dd>{amount(window.change)}</dd></div></dl></article>)}</div>
+        </details><section aria-labelledby="bi-forecast" className="bi-section"><div className="bi-section-heading"><CalendarDays size={19} /><div><h4 id="bi-forecast">Previsão de caixa</h4><p>Vencimentos cadastrados; não garantem recebimento, não incluem vendas futuras e não representam saldo bancário.</p></div></div>
+          <div className="bi-forecast-grid">{model.forecast.windows.map(window => <article key={window.days} className="module-card bi-forecast"><span className="bi-eyebrow">PRÓXIMOS {window.days} DIAS</span><h5>Até {dayLabel(window.end)}</h5><div style={{display:"grid",gap:5,margin:"8px 0"}} aria-hidden="true">{[window.incoming,window.outgoing].map((value,index) => <div key={index} style={{height:7,borderRadius:8,background:"rgba(128,128,128,.15)",overflow:"hidden"}}><div style={{height:"100%",borderRadius:8,background:index===0?"#249b70":"#d97757",width:`${value === null ? 0 : Math.max(0,value)/Math.max(1,window.incoming ?? 0,window.outgoing ?? 0)*100}%`}} /></div>)}</div><dl><div><dt>Entradas previstas</dt><dd>{amount(window.incoming)}</dd></div><div><dt>Saídas previstas</dt><dd>{amount(window.outgoing)}</dd></div><div className="bi-forecast-total"><dt>Variação projetada</dt><dd>{amount(window.change)}</dd></div></dl></article>)}</div>
           <p className="bi-hint">Vencidos separados: {amount(model.forecast.overdueIncoming)} a receber e {amount(model.forecast.overdueOutgoing)} a pagar. Não se presume quitação hoje. {model.forecast.undated} título(s) sem vencimento válido ficaram fora das janelas.</p>
         </section>
 
-        <section aria-labelledby="bi-diagnosis" className="module-card bi-diagnosis"><div className="bi-section-heading"><Lightbulb size={20} /><div><h4 id="bi-diagnosis">Diagnóstico automático</h4><p>Orientações baseadas apenas nos registros desta seleção.</p></div></div><ol>
+        <details className="module-card bi-calculation"><summary>Diagnóstico e orientações completas</summary><section aria-labelledby="bi-diagnosis" className="module-card bi-diagnosis"><div className="bi-section-heading"><Lightbulb size={20} /><div><h4 id="bi-diagnosis">Diagnóstico automático</h4><p>Orientações baseadas apenas nos registros desta seleção.</p></div></div><ol>
           {!model.result.hasExpenseRecords && <li>Cadastre e confira suas despesas em Contas a Pagar para completar a apuração após despesas.</li>}
           {model.result.status === 'incomplete' && <li>Confira as pendências no quadro Resultado após despesas. Dados ausentes não serão considerados como zero.</li>}
           {(model.quality.estimatedSales > 0 || model.zeroCostProducts > 0 || model.quality.zeroCostLines > 0 || model.quality.unknown > 0) && <li>Revise os custos sinalizados. Para vendas antigas, o preço de custo atual é uma aproximação; não reescreva o histórico para eliminar o aviso.</li>}
           {model.alerts.map(alert => <li key={alert.id}><strong>{alert.title}:</strong> {alert.action}</li>)}
           {!model.comparisonReady && <li>Acompanhe períodos completos e confirme a cobertura do histórico antes de concluir tendência de crescimento ou queda.</li>}
           <li>Use o simulador com gastos fixos e margem de contribuição conferidos. Custos não cadastrados, tributos e mão de obra podem mudar o resultado.</li>
-        </ol><small className="bi-disclaimer">Nenhuma recomendação modifica preços, estoque, cobranças ou cadastros. {lastSyncedAt ? `Base sincronizada em ${lastSyncedAt.toLocaleString('pt-BR', { timeZone: timeZone ?? 'America/Sao_Paulo' })}.` : 'Horário de sincronização não informado.'}</small></section>
+        </ol><small className="bi-disclaimer">Nenhuma recomendação modifica preços, estoque, cobranças ou cadastros. {lastSyncedAt ? `Base sincronizada em ${lastSyncedAt.toLocaleString('pt-BR', { timeZone: timeZone ?? 'America/Sao_Paulo' })}.` : 'Horário de sincronização não informado.'}</small></section></details>
       </>}
   </section>;
 }
