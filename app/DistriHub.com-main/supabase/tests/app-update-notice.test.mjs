@@ -20,7 +20,7 @@ async function harness(version='current',prepare=async()=>{}){
 test('a stale mobile page offers an explicit cache-busting update without discarding work automatically',async()=>{
  const h=await harness('new-release');try{
  assert.match(JSON.stringify(h.view.toJSON()),/Salve o formulário/);assert.equal(h.replaced.length,0);assert.equal(h.requests[0].cache,'no-store');
- await act(async()=>h.view.root.findByType('button').props.onClick());
+ await act(async()=>h.view.root.findByProps({'aria-label':'Atualizar agora'}).props.onClick());
  const target=new URL(h.replaced[0]);assert.equal(target.searchParams.get('_app_version'),'new-release');assert.equal(target.searchParams.get('cadastro'),'0');
  }finally{await act(async()=>h.view.unmount());}assert.equal(h.listeners.size,0);assert.equal(h.timers.size,0);
 });
@@ -29,24 +29,24 @@ test('mobile updates wait for session persistence, block duplicate clicks and pr
  let finish,calls=0;
  const h=await harness('new-release',()=>{calls++;return new Promise(resolve=>{finish=resolve;});});
  try{
-  await act(async()=>{h.view.root.findByType('button').props.onClick();h.view.root.findByType('button').props.onClick();});
+  await act(async()=>{h.view.root.findByProps({'aria-label':'Atualizar agora'}).props.onClick();h.view.root.findByProps({'aria-label':'Atualizar agora'}).props.onClick();});
   assert.equal(calls,1);assert.equal(h.replaced.length,0);
-  assert.equal(h.view.root.findByType('button').props.disabled,true);
+  assert.equal(h.view.root.findByProps({'aria-label':'Atualizar agora'}).props.disabled,true);
   await act(async()=>finish());
   assert.equal(h.replaced.length,1);
  }finally{await act(async()=>h.view.unmount());}
  const failed=await harness('new-release',async()=>{throw Error('Sessão não confirmada');});
  try{
-  await act(async()=>failed.view.root.findByType('button').props.onClick());
+  await act(async()=>failed.view.root.findByProps({'aria-label':'Atualizar agora'}).props.onClick());
   assert.equal(failed.replaced.length,0);
   assert.match(JSON.stringify(failed.view.toJSON()),/Sessão não confirmada/);
-  assert.equal(failed.view.root.findByType('button').props.disabled,false);
+  assert.equal(failed.view.root.findByProps({'aria-label':'Atualizar agora'}).props.disabled,false);
  }finally{await act(async()=>failed.view.unmount());}
 });
 
 test('a late update check cannot navigate after the update notice unmounts',async()=>{
  let finish;const h=await harness('new-release',()=>new Promise(resolve=>{finish=resolve;}));
- await act(async()=>h.view.root.findByType('button').props.onClick());
+ await act(async()=>h.view.root.findByProps({'aria-label':'Atualizar agora'}).props.onClick());
  await act(async()=>h.view.unmount());
  await act(async()=>finish());
  assert.equal(h.replaced.length,0);
