@@ -130,7 +130,7 @@ export function BusinessIntelligenceModule(props: Props) {
           <Kpi label="Margem bruta estimada" value={model.margin === null ? 'Dados insuficientes' : `${model.margin.toFixed(1)}%`} note="Antes das despesas" />
         </div>
         <BusinessIntelligenceAttention model={model} branchName={branchName} onNavigate={onNavigate} />
-        <details className="module-card bi-calculation"><summary>Comparação de faturamento e produtos</summary><section className="bi-section" aria-labelledby="bi-comparison"><h4 id="bi-comparison">Comparação de faturamento do PDV</h4>
+        <details className="module-card bi-calculation bi-executive-details"><summary>Comparação de faturamento e produtos</summary><section className="bi-section" aria-labelledby="bi-comparison"><h4 id="bi-comparison">Comparação de faturamento do PDV</h4>
           <p>{dayLabel(model.comparison.first)} a {dayLabel(model.comparison.last)} versus {dayLabel(model.comparison.previousFirst)} a {dayLabel(model.comparison.previousLast)}{model.comparison.cutoff ? ' · mesmo horário de corte: ' + model.comparison.cutoff : ' · dias encerrados'}</p>
           {model.growth === null ? <p>Histórico insuficiente. A comparação exige cobertura desde o início da referência e pelo menos cinco vendas anteriores com valores utilizáveis.</p> : <><p>{amount(model.comparisonRevenue)} versus {amount(model.previousRevenue)} · {model.growth.toFixed(1)}%</p>
             <p>Maiores contribuições observadas à redução em reais. Os registros não comprovam a causa da variação.</p>
@@ -139,7 +139,7 @@ export function BusinessIntelligenceModule(props: Props) {
             {!branchId && <><h5>Filiais</h5><ul>{model.branchReductions.map(row => <li key={row.id}>{branches.find(b => b.user_id === companyId && b.id === row.id)?.name ?? 'Sem filial identificada'} · redução de {amount(row.reduction)}</li>)}</ul></>}
           </>}
         </section>
-        </details><details className="module-card bi-calculation"><summary>Detalhamento financeiro e conferências</summary><section aria-labelledby="bi-result-details" className="bi-section">
+        </details><details className="module-card bi-calculation bi-executive-details"><summary>Detalhamento financeiro e conferências</summary><section aria-labelledby="bi-result-details" className="bi-section">
           <h4 id="bi-result-details">Detalhes do resultado após despesas</h4>
           <details className="module-card bi-calculation">
             <summary>Como o resultado foi calculado</summary>
@@ -179,7 +179,7 @@ export function BusinessIntelligenceModule(props: Props) {
           <button type="button" className="rma-advance-btn" onClick={() => onNavigate('financeiro')}>Conferir Contas a Pagar <ArrowUpRight size={14} /></button>
         </section>
 
-        </details><details className="module-card bi-calculation"><summary>Saúde do negócio e qualidade dos dados</summary><section aria-labelledby="bi-health" className="bi-section"><div className="bi-section-heading"><Activity size={19} /><div><h4 id="bi-health">Saúde do negócio</h4><p>Faturamento, lucro bruto e recebimentos; a apuração após despesas está no quadro acima.</p></div></div>
+        </details><details className="module-card bi-calculation bi-executive-details"><summary>Saúde do negócio e qualidade dos dados</summary><section aria-labelledby="bi-health" className="bi-section"><div className="bi-section-heading"><Activity size={19} /><div><h4 id="bi-health">Saúde do negócio</h4><p>Faturamento, lucro bruto e recebimentos; a apuração após despesas está no quadro acima.</p></div></div>
           <div className="report-cards bi-kpi-grid">
             <Kpi label="Faturamento registrado" value={amount(model.currentRevenue)} note={`${model.salesCount} vendas · ${model.services.orders} OS · sem frete para repasse`} />
             <Kpi label="Lucro bruto estimado" value={amount(model.profit)} note="Vendas e OS menos os custos dos itens, antes de despesas, taxas e tributos" />
@@ -204,8 +204,8 @@ export function BusinessIntelligenceModule(props: Props) {
           <p className="bi-hint">Clientes inativos: 90 dias sem compra concluída {branchId ? 'nesta filial' : 'na empresa'}. {model.neverPurchased} cliente(s) sem compras registradas foram separados da inatividade.</p>
         </section>
 
-        <details className="module-card bi-calculation"><summary>Ponto de equilíbrio e planejamento</summary><BreakEvenPanel companyId={companyId} branchId={branchId} model={model} /></details>
-        <details className="module-card bi-calculation"><summary>Simular metas</summary><section aria-labelledby="bi-goals" className="module-card bi-simulator"><div className="bi-section-heading"><Calculator size={19} /><div><h4 id="bi-goals">Simulação livre de metas e ponto de equilíbrio</h4><p>Simulação temporária para comparar outros cenários. Não salva metas nem altera suas contas.</p></div></div>
+        <details className="module-card bi-calculation bi-executive-details"><summary>Ponto de equilíbrio e planejamento</summary><BreakEvenPanel companyId={companyId} branchId={branchId} model={model} /></details>
+        <details className="module-card bi-calculation bi-executive-details"><summary>Simular metas</summary><section aria-labelledby="bi-goals" className="module-card bi-simulator"><div className="bi-section-heading"><Calculator size={19} /><div><h4 id="bi-goals">Simulação livre de metas e ponto de equilíbrio</h4><p>Simulação temporária para comparar outros cenários. Não salva metas nem altera suas contas.</p></div></div>
           <div className="bi-input-grid"><label>Gastos fixos do período (R$)<input inputMode="decimal" autoComplete="off" value={fixed} onChange={event => setFixed(event.target.value)} placeholder="Informe, inclusive se zero" /></label>
             <label>Margem de contribuição (%)<input inputMode="decimal" autoComplete="off" value={contribution} onChange={event => setContribution(event.target.value)} placeholder="Após custos e despesas variáveis" /></label>
             <label>Resultado operacional desejado (R$)<input inputMode="decimal" autoComplete="off" value={desired} onChange={event => setDesired(event.target.value)} placeholder="Informe zero para apenas equilibrar" /></label>
@@ -220,7 +220,7 @@ export function BusinessIntelligenceModule(props: Props) {
           <p className="bi-hint">Vencidos separados: {amount(model.forecast.overdueIncoming)} a receber e {amount(model.forecast.overdueOutgoing)} a pagar. Não se presume quitação hoje. {model.forecast.undated} título(s) sem vencimento válido ficaram fora das janelas.</p>
         </section>
 
-        <details className="module-card bi-calculation"><summary>Diagnóstico e orientações completas</summary><section aria-labelledby="bi-diagnosis" className="module-card bi-diagnosis"><div className="bi-section-heading"><Lightbulb size={20} /><div><h4 id="bi-diagnosis">Diagnóstico automático</h4><p>Orientações baseadas apenas nos registros desta seleção.</p></div></div><ol>
+        <details className="module-card bi-calculation bi-executive-details"><summary>Diagnóstico e orientações completas</summary><section aria-labelledby="bi-diagnosis" className="module-card bi-diagnosis"><div className="bi-section-heading"><Lightbulb size={20} /><div><h4 id="bi-diagnosis">Diagnóstico automático</h4><p>Orientações baseadas apenas nos registros desta seleção.</p></div></div><ol>
           {!model.result.hasExpenseRecords && <li>Cadastre e confira suas despesas em Contas a Pagar para completar a apuração após despesas.</li>}
           {model.result.status === 'incomplete' && <li>Confira as pendências no quadro Resultado após despesas. Dados ausentes não serão considerados como zero.</li>}
           {(model.quality.estimatedSales > 0 || model.zeroCostProducts > 0 || model.quality.zeroCostLines > 0 || model.quality.unknown > 0) && <li>Revise os custos sinalizados. Para vendas antigas, o preço de custo atual é uma aproximação; não reescreva o histórico para eliminar o aviso.</li>}
