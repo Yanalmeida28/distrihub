@@ -1829,7 +1829,7 @@ function CustomersSubTab({ priceLists = [], canExport = false, isActive = true, 
                 return (
                   <tr key={c.id}>
                     <td data-label="Nome">
-                      <span className="customer-mobile-avatar"><button type="button" className="customer-photo-view-btn" title="Visualizar foto" aria-label={`Visualizar foto de ${c.name}`} onClick={async () => { setOpenCustomerActionId(null); try { setPhotoCustomer(await onLoadCustomer(c.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível carregar a foto do cliente.'); } }}><UserCircle size={24} aria-hidden="true" /></button></span><strong>{c.name}</strong>
+                      <span className="customer-mobile-avatar"><button type="button" className="customer-photo-view-btn" title="Visualizar foto" aria-label={`Abrir foto do cliente ${c.name}`} onClick={async () => { setOpenCustomerActionId(null); try { setPhotoCustomer(await onLoadCustomer(c.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível carregar a foto do cliente.'); } }}><UserCircle size={24} aria-hidden="true" /></button></span><strong>{c.name}</strong>
                       {c.customer_type === 'atacado' && <small className="tag-service">Atacado</small>}
                     </td>
                     <td data-label="CPF/CNPJ" data-empty={!normDoc}>
