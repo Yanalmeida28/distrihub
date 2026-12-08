@@ -491,8 +491,13 @@ export function PartnerPanel({
     ? identity?.branchId ?? null
     : null;
 
+  const availableBranches = pinOperator?.canAccessAllBranches ? pinOperator.allowedBranches ?? [] : partner.branches;
+  const singleOwnerBranchId = !accessLocked && !isEmployeeRestricted && !partner.loading && availableBranches.length === 1 ? availableBranches[0].id : null;
+  useEffect(() => {
+    if (singleOwnerBranchId && selectedBranchId !== singleOwnerBranchId) setSelectedBranchId(singleOwnerBranchId);
+  }, [singleOwnerBranchId, selectedBranchId]);
   const effectiveBranchId = accessLocked ? '' :
-    isEmployeeRestricted ? lockedBranchId ?? '' : selectedBranchId;
+    isEmployeeRestricted ? lockedBranchId ?? '' : singleOwnerBranchId ?? selectedBranchId;
   const atendimentoBranch = partner.branches.find(branch => branch.id === effectiveBranchId);
   useEffect(() => {
     if (!deviceSession.ready || !effectiveBranchId || partner.loading || (activeTab !== 'pdv' && activeTab !== 'pedidos')) return;
@@ -2126,8 +2131,8 @@ export function PartnerPanel({
           <Shield size={16} aria-hidden="true" /><span>Área do proprietário</span>
         </button>
 
-          {!accessLocked && <BranchSelector
-            branches={pinOperator?.canAccessAllBranches ? pinOperator.allowedBranches ?? [] : partner.branches}
+          {!accessLocked && availableBranches.length > 1 && (!isEmployeeRestricted || pinOperator?.canAccessAllBranches) && <BranchSelector
+            branches={availableBranches}
             selectedBranchId={effectiveBranchId}
             onSelectBranch={handleSelectBranch}
             isEmployeeLocked={isEmployeeRestricted && !pinOperator?.canAccessAllBranches}
