@@ -7,7 +7,7 @@ import {
   Boxes, ClipboardCheck, FileText, Settings, Package,
   CreditCard, Smartphone, Receipt,
   Building2, Download, Calendar, UserCheck,
-  PieChart, LineChart as LineChartIcon, MapPin, Lightbulb,
+  PieChart, LineChart as LineChartIcon, MapPin, Lightbulb, Menu,
 } from 'lucide-react';
 import { money } from '../../utils';
 import { ReportsModule } from './ReportsModule';
@@ -290,6 +290,7 @@ function AdminModuleInner({
       (ownerView || !('page' in item && ownerPages.includes(item.page ?? '')))
       && (canImportExport || (item.id !== 'importar' && item.page !== 'gestao-dados'))),
   }));
+  const [mobileNavOpen, setMobileNavOpen] = useState(true);
   const [expandedSection, setExpandedSection] = useState<AdminSection>('dashboard');
   const [activeAdminTab, setActiveAdminTab] = useState<AdminTab>('dashboard');
   const [activeItemId, setActiveItemId] = useState('visao-geral');
@@ -341,6 +342,25 @@ function AdminModuleInner({
 
   return (
     <div className="panel-module admin-module-layout">
+      <style>{`
+        .admin-mobile-nav-toggle { display:none; }
+        @media (max-width: 767px) {
+          .admin-module-layout .admin-top-navigation { padding:8px; }
+          .admin-module-layout .admin-mobile-nav-toggle { display:flex; width:100%; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; min-height:44px; border:0; background:transparent; color:inherit; text-align:left; }
+          .admin-mobile-nav-toggle span { display:grid; gap:2px; min-width:0; }
+          .admin-mobile-nav-toggle small { font-size:11px; opacity:.8; }
+          .admin-mobile-nav-toggle strong { font-size:14px; overflow-wrap:anywhere; }
+          .admin-module-layout .admin-top-navigation[data-mobile-open="false"] .admin-top-sections,
+          .admin-module-layout .admin-top-navigation[data-mobile-open="false"] .admin-top-items { display:none; }
+          .admin-module-layout .admin-top-sections { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:6px; }
+          .admin-module-layout .admin-sidebar-section-header { min-width:0; padding:7px 3px; min-height:48px; border-radius:8px; }
+          .admin-module-layout .admin-sidebar-section-title { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:11px; line-height:1.2; text-align:center; white-space:normal; overflow-wrap:anywhere; }
+          .admin-module-layout .admin-top-items { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; padding-top:7px; margin-top:7px; }
+          .admin-module-layout .admin-sidebar-item { min-width:0; min-height:44px; padding:6px; font-size:12px; line-height:1.25; white-space:normal; overflow-wrap:anywhere; text-align:center; border-radius:7px; }
+          .admin-module-layout > .module-header { margin-bottom:12px; padding-bottom:10px; }
+          .admin-module-layout > .admin-context-note { font-size:12px; line-height:1.35; margin:4px 0 10px; }
+        }
+      `}</style>
       {legacyCostSalesCount(sales, products) > 0 && <p role="status" className="admin-context-note">{legacyCostSalesCount(sales, products)} venda(s) deste histórico não possuem custo original completo. Custos, lucros e margens dessas vendas são estimados pelo cadastro atual.</p>}
       <div className="module-header">
         <span className="module-icon"><Shield size={20} /></span>
@@ -351,7 +371,10 @@ function AdminModuleInner({
       </div>
 
       <div className="admin-sidebar-content-wrapper">
-        <nav className="admin-top-navigation" aria-label="Navegação do Administrativo">
+        <nav className="admin-top-navigation" data-mobile-open={mobileNavOpen} aria-label="Navegação do Administrativo">
+          <button type="button" className="admin-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(value => !value)}>
+            <span><small>{visibleSections.find(section => section.id === expandedSection)?.label ?? 'Administrativo'}</small><strong>{visibleSections.find(section => section.id === expandedSection)?.items.find(item => item.id === activeItemId)?.label ?? 'Selecionar seção'}</strong></span><Menu size={22} aria-hidden="true" />
+          </button>
           <div className="admin-top-sections">
           {visibleSections.map((section) => {
             const isExpanded = expandedSection === section.id;
@@ -378,7 +401,7 @@ function AdminModuleInner({
                 type="button"
                 className={`admin-sidebar-item ${activeItemId === item.id ? 'active' : ''}`}
                 aria-current={activeItemId === item.id ? 'page' : undefined}
-                onClick={() => handleItemClick(item)}
+                onClick={() => { handleItemClick(item); setMobileNavOpen(false); }}
               >
                 {item.label}
               </button>
