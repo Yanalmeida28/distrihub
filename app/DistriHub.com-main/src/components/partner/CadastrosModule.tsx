@@ -1339,7 +1339,7 @@ function CombosSubTab({ combos, products, onAdd, onDelete }: {
           combos.map((c) => (
             <div key={c.id} className="combo-card">
               <div>
-                <span className="customer-mobile-avatar"><button type="button" className="customer-photo-view-btn" title="Visualizar foto" aria-label={`Visualizar foto de ${c.name}`} onClick={async () => { setOpenCustomerActionId(null); try { setPhotoCustomer(await onLoadCustomer(c.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível carregar a foto do cliente.'); } }}><UserCircle size={24} aria-hidden="true" /></button></span><strong>{c.name}</strong>
+                <strong>{c.name}</strong>
                 <small>{c.items.length} itens • {money.format(c.price)}</small>
               </div>
               <button className="rma-advance-btn danger" disabled={busy} onClick={() => runAction(() => onDelete(c.id))}><Trash2 size={14} /></button>
@@ -1829,7 +1829,7 @@ function CustomersSubTab({ priceLists = [], canExport = false, isActive = true, 
                 return (
                   <tr key={c.id}>
                     <td data-label="Nome">
-                      <strong>{c.name}</strong>
+                      <span className="customer-mobile-avatar"><button type="button" className="customer-photo-view-btn" title="Visualizar foto" aria-label={`Visualizar foto de ${c.name}`} onClick={async () => { setOpenCustomerActionId(null); try { setPhotoCustomer(await onLoadCustomer(c.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível carregar a foto do cliente.'); } }}><UserCircle size={24} aria-hidden="true" /></button></span><strong>{c.name}</strong>
                       {c.customer_type === 'atacado' && <small className="tag-service">Atacado</small>}
                     </td>
                     <td data-label="CPF/CNPJ" data-empty={!normDoc}>
