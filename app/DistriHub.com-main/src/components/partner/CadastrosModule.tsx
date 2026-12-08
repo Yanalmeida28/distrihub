@@ -345,17 +345,6 @@ function StockAdjustmentSubTab({ products, branchId, onUpdate }: {
   </div>;
 }
 
-function MobileExportControls({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return <>
-    <button type="button" className="rma-advance-btn cadastros-export-toggle"
-      aria-expanded={open} onClick={() => setOpen(current => !current)}>
-      Exportar
-    </button>
-    <div className="cadastros-product-exports" data-mobile-open={open}>{children}</div>
-  </>;
-}
-
 function ProductToolbarMenu({ onCreate, createLabel, children, menuLabel = "Opções de produtos", createDisabled = false }: {
   menuLabel?: string;
   createDisabled?: boolean;
