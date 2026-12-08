@@ -54,7 +54,7 @@ async function harness({initialSales=[],initialInvoices=[],initialCustomers=[],r
   vm.runInNewContext(compile(source),{
     exports:hookModule.exports,sessionStorage:storage,crypto:{randomUUID},console,
     window:{localStorage:storage,addEventListener(){},removeEventListener(){},setInterval(callback){intervals.push(callback);return intervals.length;},clearInterval(){},setTimeout(callback){const id=++timerId;timeouts.set(id,callback);return id;},clearTimeout(id){timeouts.delete(id);}},
-    navigator:{onLine:true},
+    navigator:{onLine:true},performance,
     document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}},
     require(name){
       if(name==='../lib/authenticatedRealtime')return realtimeTransport;

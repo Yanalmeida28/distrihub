@@ -556,10 +556,6 @@ export function PartnerPanel({
     setCatalogOrdersShortcut(false);
   }, [mobileNavigationEnabled]);
   const checkoutCash = useCheckoutCash(effectiveBranchId, pinOperator?.id ?? null, pinOperator?.pin ?? null, activeSalesperson?.name ?? 'Proprietário / Administrador', operatorScope, !openMobileDirectory && !accessLocked && deviceSession.ready && ['pdv', 'pedidos', 'caixa'].includes(activeTab), null, activeTab === 'pedidos' ? 'pedidos' : activeTab === 'caixa' ? 'caixa' : 'pdv');
-  const refreshCash = checkoutCash.refresh;
-  useEffect(() => {
-    if (!openMobileDirectory && !accessLocked && deviceSession.ready && (activeTab === 'pdv' || activeTab === 'pedidos' || activeTab === 'caixa')) void refreshCash().catch(() => {});
-  }, [activeTab, refreshCash, partner.sales, accessLocked, deviceSession.ready, openMobileDirectory]);
 
   useEffect(() => {
     if (

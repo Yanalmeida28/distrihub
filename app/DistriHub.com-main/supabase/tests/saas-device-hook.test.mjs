@@ -12,19 +12,35 @@ const source = ts.transpileModule(await readFile(new URL('../../src/hooks/useDev
 let renderer;
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); renderer = null; });
 async function harness(rpc) {
-  const exports = {}; const storage = new Map(); let tick;
+  const exports = {}; const storage = new Map(); const listeners = new Map(); let tick; let now = 0;
   vm.runInNewContext(source, {
     exports, Error, crypto: { randomUUID: () => 'device-1' },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
-    window: { setInterval(fn) { tick = fn; return 1; }, clearInterval() {}, addEventListener() {}, removeEventListener() {} },
+    performance: { now: () => now },
+    window: { setInterval(fn) { tick = fn; return 1; }, clearInterval() {},
+      addEventListener(name, listener) { listeners.set(name, listener); }, removeEventListener(name) { listeners.delete(name); } },
     require: name => name === 'react' ? React : { supabase: { rpc } },
   });
   let current;
   function Probe({ id, branch }) { current = exports.useDeviceHeartbeat(id, branch); return null; }
   await act(async () => { renderer = TestRenderer.create(React.createElement(Probe, { id: 'owner', branch: 'branch-1' })); });
   return { get current() { return current; }, async tick() { await act(async () => tick()); },
+    async event(name, elapsed = 0) { now += elapsed; await act(async () => listeners.get(name)()); },
     async switchBranch(branch) { await act(async () => renderer.update(React.createElement(Probe, { id: 'owner', branch }))); } };
 }
+test('foco reaproveita uma validação recente, mas reconexão e troca de filial validam de imediato', async () => {
+  const branches = [];
+  const h = await harness(async (_name, args) => { branches.push(args.p_branch_id); return { data: 'admitted' }; });
+  await h.event('focus', 1_000);
+  assert.deepEqual(branches, ['branch-1']);
+  await h.event('focus', 4_000);
+  await h.event('offline');
+  assert.equal(h.current.interrupted, true);
+  await h.event('online');
+  assert.equal(h.current.interrupted, false);
+  await h.switchBranch('branch-2');
+  assert.deepEqual(branches, ['branch-1', 'branch-1', 'branch-1', 'branch-2']);
+});
 test('admissão respeita erro retornado pela RPC e permite repetir depois da liberação de uma vaga', async () => {
   let full = true;
   const h = await harness(async () => full ? { error: { message: 'Limite de 3 dispositivos atingido' } } : { data: 'admitted' });

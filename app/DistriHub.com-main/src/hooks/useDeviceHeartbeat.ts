@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
+const FOCUS_RECHECK_INTERVAL_MS = 5_000;
+
 export function deviceIdentity(userId: string) {
   const key = `distrihub-device:${userId}`;
   let id = localStorage.getItem(key);
@@ -17,8 +19,10 @@ export function useDeviceHeartbeat(userId?: string, branchId?: string | null, op
     if (!userId || !supabase) { setResult(null); return; }
     let active = true;
     let pending = false;
+    let lastSuccess: number | null = null;
     const onInterrupted = () => {
       if (!active) return;
+      lastSuccess = null;
       setResult(previous => ({
         scope,
         error: previous?.scope === scope ? previous.error : 'Reconecte à internet para verificar este dispositivo.',
@@ -34,18 +38,26 @@ export function useDeviceHeartbeat(userId?: string, branchId?: string | null, op
         const { error, status } = await supabase!.rpc('touch_partner_device', { p_device_key: device.id, p_name: device.name, p_branch_id: branchId || null });
         if (status === 0) { onInterrupted(); return; }
         if (error) throw error;
-        if (active) setResult({ scope, error: null, interrupted: false });
+        if (active) {
+          lastSuccess = performance.now();
+          setResult({ scope, error: null, interrupted: false });
+        }
       } catch (failure) {
+        lastSuccess = null;
         if (active) setResult({ scope, error: failure instanceof Error ? failure.message : (failure as { message?: string })?.message ?? 'Não foi possível verificar este dispositivo.', interrupted: false });
       }
       finally { pending = false; }
     };
+    const onFocus = () => {
+      if (lastSuccess !== null && performance.now() - lastSuccess < FOCUS_RECHECK_INTERVAL_MS) return;
+      void touch();
+    };
     void touch();
     const timer = window.setInterval(() => void touch(), 30_000);
-    window.addEventListener('focus', touch);
+    window.addEventListener('focus', onFocus);
     window.addEventListener('online', touch);
     window.addEventListener('offline', onInterrupted);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', touch); window.removeEventListener('online', touch); window.removeEventListener('offline', onInterrupted); };
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); window.removeEventListener('online', touch); window.removeEventListener('offline', onInterrupted); };
   }, [userId, branchId, scope, revision]);
   const current = result?.scope === scope ? result : null;
   return { ready: Boolean(current && !current.error), interrupted: current?.interrupted ?? false, error: current?.error ?? null, retry };

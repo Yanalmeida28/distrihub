@@ -136,6 +136,8 @@ test('product duplicate check queries only the authenticated company and selecte
  assert.deepEqual([...matches].map(product=>product.id),['same']);
  const query=h.queryFilters.find(item=>item.table==='partner_products'&&item.filters.some(([column])=>column==='branch_id'));
  assert.deepEqual(query.filters.filter(([column])=>column==='user_id'||column==='branch_id'),[['user_id','owner'],['branch_id','branch-a']]);
+ const details=h.queryFilters.find(item=>item.table==='partner_products'&&item.filters.some(([column])=>column==='id'));
+ assert.deepEqual([...details.filters.find(([column])=>column==='id')[1]],['same']);
 });
 test('product directory loads every page after login',async()=>{
  const products=Array.from({length:501},(_,index)=>({id:`product-${index}`,user_id:'owner',branch_id:'branch',name:`Product ${index}`}));
@@ -276,15 +278,17 @@ async function harness({initialSales=[],initialInvoices=[],initialCustomers=[],i
   let activeBranchId=branchId;
   const channels=[];const events=[];
   const intervals=[];
+  let clock=0;
   const timeouts=new Map();
   let timerId=0;
   const client={rpc,storage:storageClient,auth:{getSession:async()=>({data:{session:{user:{id:identity.authUserId}}},error:null})},from(table){
     queries.push(table); let first=0,last=499; let mutation; const filters=[];queryFilters.push({table,filters});
-    const q={select(){return q;},eq(column,value){filters.push([column,value]);return q;},gte(){return q;},order(){return q;},limit(){return q;},range(from,to){first=from;last=to;return q;},
+    let includedIds;
+    const q={select(){return q;},eq(column,value){filters.push([column,value]);return q;},in(column,values){filters.push([column,values]);if(column==='id')includedIds=values;return q;},gte(){return q;},order(){return q;},limit(){return q;},range(from,to){first=from;last=to;return q;},
       update(value){mutation={type:'update',value};return q;},upsert(value){mutation={type:'upsert',value};return q;},
       maybeSingle(){return Promise.resolve(readResult?.(table,{data:null,error:null},mutation,{filters,first,last})??{data:null,error:null});},
       single(){return Promise.resolve(readResult?.(table,{data:null,error:null},mutation,{filters,first,last})??{data:null,error:null});},
-      then(resolve,reject){const fallback={data:[...(initial[table]??[])].slice(first,last+1),error:null};return Promise.resolve(readResult?.(table,fallback,mutation,{filters,first,last})??fallback).then(resolve,reject);}};
+      then(resolve,reject){const rows=initial[table]??[];const fallback={data:(includedIds?rows.filter(({id})=>includedIds.includes(id)):rows).slice(first,last+1),error:null};return Promise.resolve(readResult?.(table,fallback,mutation,{filters,first,last})??fallback).then(resolve,reject);}};
     return q;
   },channel(name){const channel={name,handlers:[],on(event,filter,handler){channel.handlers.push({filter,handler});return channel;},subscribe(callback){channel.status=callback;return channel;}};channels.push(channel);return channel;},removeChannel(channel){channel.removed=true;return Promise.resolve('ok');}};
   const helperModule={exports:{}};
@@ -299,7 +303,7 @@ async function harness({initialSales=[],initialInvoices=[],initialCustomers=[],i
   vm.runInNewContext(compile(source),{
     exports:hookModule.exports,sessionStorage:tabStorage,crypto:{randomUUID},console,CustomEvent,
     window:{dispatchEvent(event){events.push(event);return true;},localStorage:storage,addEventListener(){},removeEventListener(){},setInterval(callback){intervals.push(callback);return intervals.length;},clearInterval(){},setTimeout(callback){const id=++timerId;timeouts.set(id,callback);return id;},clearTimeout(id){timeouts.delete(id);}},
-    navigator:network,
+    navigator:network,performance:{now:()=>clock},
     document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}},
     require(name){
       if(name==='../lib/authenticatedRealtime')return realtimeTransport;
@@ -322,7 +326,7 @@ async function harness({initialSales=[],initialInvoices=[],initialCustomers=[],i
     async setBranchId(id){activeBranchId=id;await act(async()=>renderer.update(React.createElement(Probe)));},
     emit(table,eventType,record,old={}){for(const channel of channels.filter(channel=>!channel.removed))for(const {filter,handler} of channel.handlers)if(filter.table===table&&filter.event===eventType)handler({eventType,new:record,old});},
     status(status){channels.findLast(channel=>channel.name.startsWith('partner-sync-')&&!channel.removed)?.status?.(status);},
-    tick(){for(const callback of intervals)callback();},
+    tick(elapsed=30_000){clock+=elapsed;for(const callback of intervals)callback();},
     flushTimers(){for(const [id,callback] of [...timeouts]){timeouts.delete(id);callback();}},
   };
 }
@@ -1197,6 +1201,26 @@ test('connected owner cash reconciles missed events periodically and rejects for
  await act(async()=>{h.emit('partner_sales','INSERT',{...first,id:'foreign',user_id:'other'});h.emit('partner_sales','INSERT',{...first,id:'another',branch_id:'another'});h.flushTimers();});
  assert.equal(reads,before);current=[{...first,id:'missed'},first];
  await act(async()=>{h.tick();h.flushTimers();});assert.equal(reads,before+1);assert.equal(h.current.sales[0].id,'missed');
+});
+
+test('a recent Realtime reconciliation skips a nearby poll and still refreshes after reconnecting',async()=>{
+ const first={id:'first',user_id:'owner',branch_id:'branch',status:'concluida',total:100};
+ let sales=[first],reads=0;
+ const h=await harness({resourceScope:'caixa',branchId:'branch',rpc:async()=>{reads++;return {data:snapshot({operational:true,sales}),error:null};}});
+ await act(async()=>{h.status('SUBSCRIBED');h.flushTimers();});
+ const before=reads;
+ const remote={...first,id:'remote'};
+ sales=[remote,first];
+ await act(async()=>{h.emit('partner_sales','INSERT',remote);h.flushTimers();});
+ assert.equal(reads,before+1);
+ assert.ok(h.current.sales.some(sale=>sale.id==='remote'));
+ await act(async()=>{h.tick(5_000);h.flushTimers();});
+ assert.equal(reads,before+1);
+ const missed={...first,id:'missed'};
+ sales=[missed,remote,first];
+ await act(async()=>{h.status('CHANNEL_ERROR');h.status('SUBSCRIBED');h.flushTimers();});
+ assert.equal(reads,before+2);
+ assert.ok(h.current.sales.some(sale=>sale.id==='missed'));
 });
 
 test('failed post-sale refresh keeps checkout confirmed and stock history stale for its next visit',async()=>{

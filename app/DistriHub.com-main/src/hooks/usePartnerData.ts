@@ -1101,25 +1101,42 @@ read('sales', (signal) => fetchAllPages((from, to) => client
       const { identity: currentIdentity, client } = await requireAuthenticatedSession();
       if (!branchId) throw new Error('Selecione uma filial para verificar produtos semelhantes.');
       ensureEmployeeBranch(currentIdentity, branchId);
+      const timeoutMessage = 'A verificação de produtos semelhantes demorou demais. Sincronize e tente novamente.';
       const { data: rows, error: readError } = await withLoadTimeout(
         () => fetchAllPages((from, to) => client
           .from('partner_products')
-          .select('*')
+          .select('id, user_id, branch_id, name')
           .eq('user_id', currentIdentity.companyUserId)
           .eq('branch_id', branchId)
           .order('name')
           .order('id')
           .range(from, to)),
-        'A verificação de produtos semelhantes demorou demais. Sincronize e tente novamente.',
+        timeoutMessage,
       );
       if (readError) throw readError;
       if (!rows) throw new Error('Não foi possível verificar produtos semelhantes. Tente novamente.');
-      return findProductNameDuplicates(
-        rows as PartnerProduct[],
-        name,
-        currentIdentity.companyUserId,
-        branchId,
-      );
+      const matches = findProductNameDuplicates(rows, name, currentIdentity.companyUserId, branchId);
+      if (!matches.length) return [];
+
+      const matchIds = matches.map(({ id }) => id);
+      const details: PartnerProduct[] = [];
+      for (let offset = 0; offset < matchIds.length; offset += 100) {
+        const { data: batch, error: detailsError } = await withLoadTimeout(
+          () => client
+            .from('partner_products')
+            .select('*')
+            .eq('user_id', currentIdentity.companyUserId)
+            .eq('branch_id', branchId)
+            .in('id', matchIds.slice(offset, offset + 100))
+            .order('name')
+            .order('id'),
+          timeoutMessage,
+        );
+        if (detailsError) throw detailsError;
+        if (!batch) throw new Error('Não foi possível verificar produtos semelhantes. Tente novamente.');
+        details.push(...(batch as PartnerProduct[]));
+      }
+      return findProductNameDuplicates(details, name, currentIdentity.companyUserId, branchId);
     },
     [requireAuthenticatedSession],
   );
@@ -1639,7 +1656,7 @@ read('sales', (signal) => fetchAllPages((from, to) => client
   }, [identity, syncBranchId, loading, loadData, refreshPdv]);
 
   const refreshOperationalData = useCallback(async () => {
-    if (loading || syncInFlight.current || saleInFlight.current || !navigator.onLine) return;
+    if (loading || syncInFlight.current || saleInFlight.current || !navigator.onLine) return false;
     const scope = identityScopeRef.current;
     syncInFlight.current = true;
     setSyncing(true);
@@ -1647,13 +1664,16 @@ read('sales', (signal) => fetchAllPages((from, to) => client
       // Realtime reconciliation can follow a remote write: it must not join
       // a snapshot that began before that write was committed.
       if (syncBranchId && (resourceScopeRef.current === null || ['pdv', 'pedidos', 'caixa'].includes(resourceScopeRef.current))) await refreshPdv(syncBranchId);
-      else { await loadData(true); return; }
+      else return await loadData(true);
       if (scope === identityScopeRef.current) {
         setLastSyncedAt(new Date());
         setSyncError(null);
+        return true;
       }
+      return false;
     } catch (failure) {
       if (scope === identityScopeRef.current) setSyncError(pdvErrorMessage(failure));
+      return false;
     } finally {
       syncInFlight.current = false;
       if (mountedRef.current) setSyncing(false);
@@ -1671,10 +1691,18 @@ read('sales', (signal) => fetchAllPages((from, to) => client
     let subscribed = false;
     let connectedOnce = false;
     let debounce: number | undefined;
+    let lastReconciliation: { startedAt: number; resource: typeof resourceScopeRef.current } | undefined;
     const reconcile = () => {
       if (!active || document.visibilityState !== 'visible' || !navigator.onLine) return;
+      lastReconciliation = undefined;
       window.clearTimeout(debounce);
-      debounce = window.setTimeout(() => { void refreshOperationalData(); }, 500);
+      const request = window.setTimeout(async () => {
+        if (!active || document.visibilityState !== 'visible' || !navigator.onLine) return;
+        const startedAt = performance.now();
+        const resource = resourceScopeRef.current;
+        if (await refreshOperationalData() && active && debounce === request) lastReconciliation = { startedAt, resource };
+      }, 500);
+      debounce = request;
     };
     const stopSync = authenticatedRealtime(client, () => {
     const channel = client.channel(`partner-sync-${scope}-${branchId ?? 'all'}`);
@@ -1727,7 +1755,13 @@ read('sales', (signal) => fetchAllPages((from, to) => client
     } });
     // Reconcile operational views even with a connected channel: an event can
     // be missed or hidden by employee RLS. Use the small authorized snapshot.
-    const timer = window.setInterval(() => { if (!subscribed || resourceScopeRef.current === null || ['pdv', 'pedidos', 'caixa'].includes(resourceScopeRef.current)) reconcile(); }, 30_000);
+    // Only a successful recent reconciliation can replace a periodic read.
+    const timer = window.setInterval(() => {
+      const resource = resourceScopeRef.current;
+      const recentlyReconciled = lastReconciliation && lastReconciliation.resource === resource &&
+        performance.now() - lastReconciliation.startedAt < 10_000;
+      if (!subscribed || (!recentlyReconciled && (resource === null || ['pdv', 'pedidos', 'caixa'].includes(resource)))) reconcile();
+    }, 30_000);
     window.addEventListener('focus', reconcile);
     window.addEventListener('online', reconcile);
     document.addEventListener('visibilitychange', reconcile);

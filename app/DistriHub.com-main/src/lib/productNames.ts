@@ -9,13 +9,13 @@ export function normalizeProductName(value: string | null | undefined): string {
     .toLowerCase();
 }
 
-export function findProductNameDuplicates(
-  products: PartnerProduct[],
+export function findProductNameDuplicates<T extends Pick<PartnerProduct, 'id' | 'user_id' | 'branch_id' | 'name'>>(
+  products: T[],
   name: string,
   companyId: string,
   branchId: string,
   excludeProductId?: string,
-): PartnerProduct[] {
+): T[] {
   const normalizedName = normalizeProductName(name);
   if (!normalizedName) return [];
 
