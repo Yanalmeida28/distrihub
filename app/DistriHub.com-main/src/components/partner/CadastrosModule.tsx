@@ -356,7 +356,9 @@ function MobileExportControls({ children }: { children: React.ReactNode }) {
   </>;
 }
 
-function ProductToolbarMenu({ onCreate, createLabel, children }: {
+function ProductToolbarMenu({ onCreate, createLabel, children, menuLabel = "Opções de produtos", createDisabled = false }: {
+  menuLabel?: string;
+  createDisabled?: boolean;
   onCreate?: () => void;
   createLabel: string;
   children?: React.ReactNode;
@@ -380,11 +382,11 @@ function ProductToolbarMenu({ onCreate, createLabel, children }: {
     trigger.current?.focus();
   }}>
     <button ref={trigger} type="button" className="rma-advance-btn cadastros-product-menu-trigger"
-      aria-label="Opções de produtos" aria-expanded={open} onClick={() => setOpen(current => !current)}>
+      aria-label={menuLabel} aria-expanded={open} onClick={() => setOpen(current => !current)}>
       <Menu size={20} aria-hidden="true" />
     </button>
     <div className="cadastros-product-menu-content" data-open={open}>
-      {onCreate && <button type="button" className="rma-advance-btn cadastros-product-menu-new" onClick={() => {
+      {onCreate && <button type="button" className="rma-advance-btn cadastros-product-menu-new" disabled={createDisabled} onClick={() => {
         setOpen(false);
         onCreate();
       }}><Plus size={16} aria-hidden="true" /> {createLabel}</button>}
@@ -1626,6 +1628,21 @@ function CustomersSubTab({ priceLists = [], canExport = false, isActive = true, 
     if (current()) resetForm(true);
   }
 
+  const toggleCustomerForm = () => {
+          if (customerSave.current.pending || customerUncertain || !isActive) return;
+          if (showForm && editingCustomerId) {
+            resetForm();
+            return;
+          }
+          setShowForm(!showForm);
+          if (!showForm) {
+            setCustomerBranchId(''); setBranchError(null);
+            setName(''); setDocument(''); setPersonType('PF'); setPhone(''); setEmail(''); setBirthday(''); setAddress('');
+            setNeighborhood(''); setCity(''); setDevice(''); setNotes(''); setCustomerType('varejo');
+            setEditingCustomerId(null);
+          }
+  };
+
   const historyCustomer = customers.find((c) => c.id === historyCustomerId);
   const historySales = sales.filter((s) => s.customer_id === historyCustomerId);
   const profileCustomer = customers.find((c) => c.id === profileCustomerId);
@@ -1653,25 +1670,17 @@ function CustomersSubTab({ priceLists = [], canExport = false, isActive = true, 
             placeholder="Buscar cliente" enterKeyHint="search" value={customerSearch}
             onChange={event => setCustomerSearch(event.target.value)} />
         </div>
-        <button className="module-action-btn" disabled={savingCustomer || customerUncertain || !isActive} onClick={() => {
-          if (customerSave.current.pending || customerUncertain || !isActive) return;
-          if (showForm && editingCustomerId) {
-            resetForm();
-            return;
-          }
-          setShowForm(!showForm);
-          if (!showForm) {
-            setCustomerBranchId(''); setBranchError(null);
-            setName(''); setDocument(''); setPersonType('PF'); setPhone(''); setEmail(''); setBirthday(''); setAddress('');
-            setNeighborhood(''); setCity(''); setDevice(''); setNotes(''); setCustomerType('varejo');
-            setEditingCustomerId(null);
-          }
-        }}>
+        <button className="module-action-btn" data-mobile-hidden={!showForm || undefined} disabled={savingCustomer || customerUncertain || !isActive} onClick={toggleCustomerForm}>
           {showForm ? 'Cancelar' : <><Plus size={16} /> Novo Cliente</>}
         </button>
-        {canExport && <MobileExportControls>
+        {canExport && <div className="cadastros-product-exports" data-mobile-open={false}>
           <ExportButtons allowed={canExport} target="clientes" products={[]} customers={customers} />
-        </MobileExportControls>}
+        </div>}
+        {(!showForm || canExport) && <ProductToolbarMenu menuLabel="Opções de clientes" createLabel="Novo cliente"
+          createDisabled={savingCustomer || customerUncertain || !isActive}
+          onCreate={showForm ? undefined : toggleCustomerForm}>
+          {canExport && <ExportButtons allowed={canExport} target="clientes" products={[]} customers={customers} />}
+        </ProductToolbarMenu>}
       </div>
       <input
         className="cadastros-desktop-search"
