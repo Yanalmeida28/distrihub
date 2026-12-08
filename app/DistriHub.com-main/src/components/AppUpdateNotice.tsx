@@ -52,13 +52,13 @@ export function AppUpdateNotice({expectedUserId=null}:{expectedUserId?:string|nu
   return <aside role="status" style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 64px)', left: 12, right: 12, zIndex: 6000, maxWidth: 420, margin: '0 auto', padding: 12, borderRadius: 16, background: 'var(--dh-surface, #142c40)', color: 'var(--dh-text, #e8f1fb)', border: '1px solid var(--dh-border, #365b78)', boxShadow: '0 6px 24px #0003', backdropFilter: 'blur(14px)' }}>
     <div style={{display:'flex',alignItems:'center',gap:10}}>
       <RefreshCw size={24} style={{color:'var(--dh-blue, #3b9bed)',flexShrink:0}} aria-hidden="true"/>
-      <div style={{flex:1,minWidth:0}}><strong>Nova versão disponível</strong><p style={{margin:'3px 0',fontSize:12,color:'var(--dh-text-secondary, #9db3c8)'}}>Salve seu trabalho antes de atualizar.</p></div>
+      <div style={{flex:1,minWidth:0}}><strong>Nova versão disponível</strong><p style={{margin:'3px 0',fontSize:12,color:'var(--dh-text-secondary, #9db3c8)'}}>Salve o formulário ou trabalho em andamento antes de atualizar.</p></div>
       <button type="button" aria-label="Adiar atualização" disabled={updating} onClick={defer} style={{background:'transparent',border:0,color:'inherit',padding:8}}><X size={18}/></button>
     </div>
     {updateError&&<p role="alert">{updateError}</p>}
     <div style={{display:'flex',gap:8,marginTop:10}}>
       <button type="button" className="rma-advance-btn" style={{flex:1}} disabled={updating} onClick={defer}>Mais tarde</button>
-      <button type="button" className="rma-advance-btn" style={{flex:1,background:'var(--dh-blue, #22649c)',color:'#fff'}} disabled={updating} onClick={()=>void update()}>{updating?'Confirmando acesso…':'Atualizar agora'}</button>
+      <button type="button" aria-label="Atualizar agora" className="rma-advance-btn" style={{flex:1,background:'var(--dh-blue, #22649c)',color:'#fff'}} disabled={updating} onClick={()=>void update()}>{updating?'Confirmando acesso…':'Atualizar agora'}</button>
     </div>
   </aside>;
 }
