@@ -47,7 +47,9 @@ function App() {
 function AppContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const superAdminAuth = useSuperAdminAuth();
 
-  const publicCatalog = typeof window !== 'undefined' && ['/catalogo', '/catalogo/'].includes(window.location?.pathname);
+  const shortCatalog = typeof window !== 'undefined' ? /^\/c\/([^/]+)(?:\/([^/]+))?\/?$/.exec(window.location.pathname) : null;
+  const decodeCatalogSegment = (value: string | undefined) => { try { return value ? decodeURIComponent(value) : null; } catch { return ''; } };
+  const publicCatalog = Boolean(shortCatalog) || (typeof window !== 'undefined' && ['/catalogo', '/catalogo/'].includes(window.location?.pathname));
   const catalogParams = publicCatalog ? new URLSearchParams(window.location.search) : null;
   const [view, setView] = useState<View>(() => typeof window !== 'undefined' && window.location?.search?.includes('cadastro=1') ? 'auth' : 'hub');
   const [partnerInitialTab, setPartnerInitialTab] = useState<string | undefined>(undefined);
@@ -217,7 +219,7 @@ function AppContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
     return result;
   }
 
-  if (publicCatalog) return <Suspense fallback={<LoadingScreen label="Catálogo" />}><PublicCatalogPage slug={catalogParams?.get('loja') ?? ''} branchSlug={catalogParams?.get('filial')} fixedBranchId={catalogParams?.get('unidade')} userId={auth.user?.id ?? null} onSignIn={auth.signIn} /></Suspense>;
+  if (publicCatalog) return <Suspense fallback={<LoadingScreen label="Catálogo" />}><PublicCatalogPage slug={shortCatalog ? decodeCatalogSegment(shortCatalog[1]) ?? '' : catalogParams?.get('loja') ?? ''} branchSlug={shortCatalog ? null : catalogParams?.get('filial')} fixedBranchId={shortCatalog ? (shortCatalog[2] ? decodeCatalogSegment(shortCatalog[2]) || 'invalid' : null) : catalogParams?.get('unidade')} userId={auth.user?.id ?? null} onSignIn={auth.signIn} /></Suspense>;
 
   if (!sessionUserId && auth.sessionRecoveryError) {
     return <div className="super-admin-gate"><div className="super-admin-gate-card">
