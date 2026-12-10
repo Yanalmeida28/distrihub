@@ -152,18 +152,22 @@ type DialogProps = {
   onAuthorize: (access: PartnerAccess) => void | Promise<void>; onSwitchAccount: () => Promise<void>; onClose?: () => void;
 };
 
+const MOBILE_PIN_QUERY = '(max-width: 767px) and (pointer: coarse)';
+
 export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize, onSwitchAccount, onClose }: DialogProps) {
   const [directory, setDirectory] = useState<DirectoryEntry[]>([]);
   const [selected, setSelected] = useState(identity.salespersonId ?? '');
   const [pin, setPin] = useState('');
   const pinInput = useRef<HTMLInputElement>(null);
-  const [mobilePin, setMobilePin] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px) and (pointer: coarse)').matches);
+  const [mobilePin, setMobilePin] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(MOBILE_PIN_QUERY).matches));
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 767px) and (pointer: coarse)');
+    if (mode !== 'employee' || typeof window === 'undefined' || !window.matchMedia) return;
+    const query = window.matchMedia(MOBILE_PIN_QUERY);
     const sync = () => setMobilePin(query.matches);
-    sync(); query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, []);
+    sync();
+    query.addEventListener?.('change', sync);
+    return () => query.removeEventListener?.('change', sync);
+  }, [mode]);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState('');
