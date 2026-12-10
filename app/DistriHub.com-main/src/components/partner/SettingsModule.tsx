@@ -2,11 +2,11 @@ import { PrinterSettings } from './PrinterSettings';
 import { CompanyRegistration } from '../CompanyRegistration';
 import { SharedCheckoutSettings } from './SharedCheckoutSettings';
 import { OwnerPasswordSettings } from './OwnerPasswordSettings';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Settings, User, Mail, Phone, Lock, CreditCard,
   Check, X, Crown, Zap, Building2, Receipt, ArrowUpCircle, ArrowDownCircle,
-  Shield, Eye, EyeOff, Wallet,
+  Shield, Eye, EyeOff, Wallet, Printer, Menu, MonitorSmartphone,
 } from 'lucide-react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import type { PartnerProfile } from '../../types';
@@ -46,7 +46,7 @@ const plans: Plan[] = planIds.map(id => ({
 }));
 
 export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, isActive = true, canManageOwnerPassword = false, canManageAccount = true }: Props) {
-  const settingsRef = useRef<HTMLDivElement>(null);
+  const [section, setSection] = useState<string | null>(null);
   const [accountName, setAccountName] = useState(profile?.account_name ?? '');
   const [whatsapp, setWhatsapp] = useState(profile?.whatsapp ?? '');
   const [saving, setSaving] = useState(false);
@@ -61,12 +61,17 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
   const currentPlan = saas.subscription?.effective_plan ?? profile?.subscription_plan ?? 'basico';
   const fullExemption = saas.subscription?.billing_mode === 'exempt' && saas.subscription.full_access;
 
-  function goToSection(section: string) {
-    const target = settingsRef.current?.querySelector<HTMLElement>(`[data-settings-section="${section}"]`);
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: 'start' });
-  }
-
+  const categories = [
+    { id: 'account', label: 'Minha conta', icon: User, enabled: true },
+    { id: 'branches', label: 'Filiais', icon: Building2, enabled: Boolean(branchManagement) },
+    { id: 'security', label: 'Segurança', icon: Shield, enabled: true },
+    { id: 'printing', label: 'Impressão', icon: Printer, enabled: true },
+    { id: 'cash', label: 'Caixa', icon: Wallet, enabled: Boolean(canManageOwnerPassword && user) },
+    { id: 'devices', label: 'Dispositivos', icon: MonitorSmartphone, enabled: Boolean(profile?.id) },
+    { id: 'billing', label: 'Assinatura', icon: CreditCard, enabled: true },
+    { id: 'invoices', label: 'Faturas', icon: Receipt, enabled: Boolean(profile?.id) },
+  ].filter(item => item.enabled);
+  const selected = categories.find(item => item.id === section);
   async function handleSave() {
     setError(null);
     setSaving(true);
@@ -121,7 +126,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
   </div>;
 
   return (
-    <div className="panel-module settings-module" ref={settingsRef}>
+    <div className="panel-module settings-module" data-settings-active={selected?.id ?? 'menu'}>
       <div className="module-header">
         <span className="module-icon"><Settings size={20} /></span>
         <div>
@@ -130,13 +135,24 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
         </div>
       </div>
 
-      <nav className="mobile-management-only settings-mobile-links" aria-label="Ir para seção de configurações">
-        <button type="button" className="rma-advance-btn" onClick={() => goToSection('printing')}>Impressão</button>
-        {branchManagement && <button type="button" className="rma-advance-btn" onClick={() => goToSection('branches')}>Filiais</button>}
-        {canManageOwnerPassword && user && <button type="button" className="rma-advance-btn" onClick={() => goToSection('cash')}>Caixa</button>}
-        <button type="button" className="rma-advance-btn" onClick={() => goToSection('account')}>Perfil</button>
-        <button type="button" className="rma-advance-btn" onClick={() => goToSection('security')}>Segurança</button>
-        <button type="button" className="rma-advance-btn" onClick={() => goToSection('billing')}>Assinatura</button>
+      <style>{`
+        .settings-category-menu { display: none; }
+        @media (max-width: 767px) {
+          .settings-module .settings-category-menu { display: grid; gap: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+          .settings-module .settings-category-menu button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 76px; padding: 8px 3px; border: 1px solid var(--panel-theme-border,#30465a); border-radius: 12px; color: var(--panel-theme-text,inherit); background: var(--panel-theme-card,transparent); font-size: 12px; }
+          .settings-module .settings-category-menu svg { color: var(--panel-theme-accent,#3b9bed); }
+          .settings-module .settings-category-menu .settings-back { grid-column: 1/-1; flex-direction: row; justify-content: flex-start; min-height: 42px; padding: 8px 12px; }
+          .settings-module[data-settings-active="menu"] > [data-settings-section] { display: none; }
+          ${['printing','cash','branches','account','security','billing','devices','invoices'].map(id => '.settings-module[data-settings-active="'+id+'"] > [data-settings-section]:not([data-settings-section="'+id+'"]):not([data-settings-section="billing-shared"]) { display:none; }').join('\n')}
+          .settings-module:not([data-settings-active="billing"]):not([data-settings-active="devices"]):not([data-settings-active="invoices"]) > [data-settings-section="billing-shared"] { display:none; }
+          .settings-module[data-settings-active="devices"] .saas-billing-main, .settings-module[data-settings-active="devices"] .saas-billing-invoices,
+          .settings-module[data-settings-active="invoices"] .saas-billing-main, .settings-module[data-settings-active="invoices"] .saas-billing-devices,
+          .settings-module[data-settings-active="billing"] .saas-billing-devices, .settings-module[data-settings-active="billing"] .saas-billing-invoices { display:none; }
+        }
+      `}</style>
+      <nav className="settings-category-menu" aria-label="Categorias de configurações">
+        {selected ? <button type="button" className="settings-back" onClick={() => setSection(null)}><Menu size={20} /> Configurações / {selected.label}</button> :
+          categories.map(({ id, label, icon: Icon }) => <button type="button" key={id} onClick={() => setSection(id)}><Icon size={23} aria-hidden="true" />{label}</button>)}
       </nav>
       <div data-settings-section="printing" tabIndex={-1} className="settings-mobile-target"><PrinterSettings /></div>
 
@@ -146,13 +162,14 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       </div>}
 
       {/* Profile Section */}
-      {branchManagement && <>
+      {branchManagement && <div data-settings-section="branches">
         <div className="section-divider settings-mobile-target" data-settings-section="branches" tabIndex={-1}>
           <span className="section-divider-label"><Building2 size={14} /> Filiais</span>
         </div>
         {branchManagement}
-      </>}
+      </div>}
 
+      <div data-settings-section="account">
       <div className="section-divider settings-mobile-target" data-settings-section="account" tabIndex={-1}>
         <span className="section-divider-label"><User size={14} /> Perfil da Conta</span>
       </div>
@@ -192,6 +209,8 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       {/* Security Section */}
       {profile?.id && <CompanyRegistration key={profile.id} companyId={profile.id} />}
 
+      </div>
+      <div data-settings-section="security">
       <div className="section-divider settings-mobile-target" data-settings-section="security" tabIndex={-1}>
         <span className="section-divider-label"><Shield size={14} /> Segurança</span>
       </div>
@@ -211,7 +230,9 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
 
       {canManageOwnerPassword && <OwnerPasswordSettings />}
 
+      </div>
       {/* SaaS Billing Section */}
+      <div data-settings-section="billing">
       <div className="section-divider settings-mobile-target" data-settings-section="billing" tabIndex={-1}>
         <span className="section-divider-label"><CreditCard size={14} /> Assinatura & Faturamento</span>
       </div>
@@ -226,10 +247,11 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
         </div>
       </div>
 
-      {profile?.id && <SaasBillingModule companyId={profile.id} saas={saas} isActive={isActive} />}
+      </div>
+      {profile?.id && <div data-settings-section="billing-shared"><SaasBillingModule companyId={profile.id} saas={saas} isActive={isActive} /></div>}
 
       {/* Plan Cards */}
-      <div className="plan-cards-grid">
+      <div className="plan-cards-grid" data-settings-section="billing">
         {plans.map((plan) => {
           const Icon = plan.icon;
           const isCurrent = plan.id === currentPlan;
@@ -259,20 +281,6 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
             </div>
           );
         })}
-      </div>
-
-      {/* Invoice History */}
-      <div className="section-divider">
-        <span className="section-divider-label"><Receipt size={14} /> Histórico de Faturas</span>
-      </div>
-
-      <div className="stock-table-wrap">
-        <table className="rma-table">
-          <thead><tr><th>Fatura</th><th>Data</th><th>Plano</th><th>Valor</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr><td colSpan={5}>Nenhuma fatura real registrada.</td></tr>
-          </tbody>
-        </table>
       </div>
 
       {/* Password Modal */}
