@@ -156,9 +156,20 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
   const [directory, setDirectory] = useState<DirectoryEntry[]>([]);
   const [selected, setSelected] = useState(identity.salespersonId ?? '');
   const [pin, setPin] = useState('');
+  const pinInput = useRef<HTMLInputElement>(null);
+  const [mobilePin, setMobilePin] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px) and (pointer: coarse)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px) and (pointer: coarse)');
+    const sync = () => setMobilePin(query.matches);
+    sync(); query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(true);
   const [directoryError, setDirectoryError] = useState('');
+  useEffect(() => {
+    if (mode === 'employee' && !mobilePin && selected && !loading && !directoryError) pinInput.current?.focus();
+  }, [mode, mobilePin, selected, loading, directoryError]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -210,6 +221,7 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (pending.current || (mode === 'employee' && (loading || Boolean(directoryError) || !directory.some(row => row.id === selected && row.active)))) return;
+    if (mode === 'employee' && !/^\d{4,8}$/.test(pin)) { setError('Digite um PIN de 4 a 8 números.'); return; }
     pending.current = true; setBusy(true); setError('');
     const attempt = ++generation.current.value;
     try {
@@ -242,16 +254,16 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
               {directory.map(row => <option key={row.id} value={row.id} disabled={!row.active}>{row.name} — {row.branch_name ?? 'Filial não definida'}{row.can_access_all_branches ? ' · Todas as filiais autorizadas' : ''}{!row.active ? ' · Inativo' : ''}</option>)}
             </select></label>
             <button type="button" className="single-panel-secondary" disabled={busy || loading} onClick={() => setRetry(value => value + 1)}>Atualizar operadores</button>
-            <label><span><Lock size={14} /> PIN de acesso</span><input aria-label="PIN de acesso" type="password" inputMode="numeric" autoComplete="off"
+            <label><span><Lock size={14} /> PIN de acesso</span><input aria-label="PIN de acesso" ref={pinInput} type="password" inputMode={mobilePin ? "none" : "numeric"} readOnly={mobilePin} autoComplete="off"
               value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} minLength={4} maxLength={8} required disabled={busy} className="operator-pin-input" /></label>
-            <div className="operator-pin-keypad" role="group" aria-label="Teclado numérico do PIN">
+            {mobilePin && <div className="operator-pin-keypad" role="group" aria-label="Teclado numérico do PIN">
               {['1','2','3','4','5','6','7','8','9','clear','0','delete'].map(key =>
                 <button key={key} type="button" disabled={busy || (key !== 'clear' && key !== 'delete' && pin.length >= 8)}
                   aria-label={key === 'clear' ? 'Limpar PIN' : key === 'delete' ? 'Apagar último dígito' : key}
                   onClick={() => setPin(value => key === 'clear' ? '' : key === 'delete' ? value.slice(0,-1) : (value + key).slice(0,8))}>
                   {key === 'clear' ? <span>Limpar</span> : key === 'delete' ? <Delete size={21} aria-hidden="true" /> : key}
                 </button>)}
-            </div>
+            </div>}
             {directoryError && <p role="alert">{directoryError} <button type="button" className="single-panel-secondary" onClick={() => setRetry(value => value + 1)}>Tentar novamente</button></p>}
             {!loading && !directoryError && directory.length === 0 && <p role="status">Nenhum colaborador ativo disponível nesta conta. Verifique o cadastro na Área do proprietário.</p>}
           </> : identity.salespersonId ? <p>Para liberar o acesso geral, entre com a conta do proprietário.</p> : <>
