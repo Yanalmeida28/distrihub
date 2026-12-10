@@ -65,11 +65,12 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
     finally { setBusy(false); }
   }
   return <section className="module-card subscription-card" aria-label="Cobrança da assinatura">
-    <h3>Assinatura DistriHub</h3>
+    <h3 className="saas-billing-main">Assinatura DistriHub</h3>
     {loading && <p role="status">Verificando assinatura...</p>}
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {subscription && <>
+      <div className="saas-billing-main">
       <p><strong>{saasStatusLabels[subscription.status]}</strong> · Plano {subscription.effective_plan}</p>
       <div className="subscription-details-grid">
         <p>{subscription.billing_mode === 'exempt' ? 'Conta isenta de cobrança' : `${money.format(subscription.monthly_amount)}/mês`}</p>
@@ -94,7 +95,9 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
         <p>Após aprovação, autorize a nova assinatura. O novo ciclo começa após o período já pago; os adicionais ficam disponíveis quando o pagamento desse ciclo for confirmado.</p>
         {subscription.branch_requests?.map(request => <p key={request.id}>Adicionais: {request.extra_branches} · {request.status === 'pending' ? 'Aguardando análise' : request.status === 'approved' ? 'Aprovado para contratação' : 'Rejeitado'}{request.reason ? ` · ${request.reason}` : ''}</p>)}
       </section>}
-      <DeviceSessions companyId={companyId} isActive={isActive} />
+      </div>
+      <div className="saas-billing-devices"><DeviceSessions companyId={companyId} isActive={isActive} /></div>
+      <div className="saas-billing-main">
       {subscription.provider_cancel_pending && <p role="status">Cancelamento no Mercado Pago em processamento.</p>}
       <div className="subscription-actions">
         {subscription.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending &&
@@ -129,6 +132,9 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
         <button className="rma-advance-btn" disabled={busy} onClick={cancel}>Confirmar cancelamento</button>
         <button className="rma-advance-btn" disabled={busy} onClick={() => setCancelConfirm(false)}>Voltar</button>
       </div>}
+      </div>
+      <div className="saas-billing-invoices"><h4>Histórico de Faturas</h4>
+      {!subscription.invoices?.length && <p>Nenhuma fatura registrada.</p>}
       {!!subscription.invoices?.length && <div className="stock-table-wrap"><table className="rma-table">
         <thead><tr><th>Período</th><th>Valor</th><th>Status</th><th>Pagamento</th></tr></thead>
         <tbody>{subscription.invoices.map(invoice => <tr key={invoice.id}>
@@ -136,6 +142,7 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
           <td>{saasInvoiceLabels[invoice.status]}</td><td>{date(invoice.paid_at)}</td>
         </tr>)}</tbody>
       </table></div>}
+      </div>
     </>}
   </section>;
 }
