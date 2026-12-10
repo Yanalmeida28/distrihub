@@ -1866,7 +1866,7 @@ export function PartnerPanel({
   const canSellOnMobile = visibleTabs.some(tab => tab.id === 'pdv');
   const catalogBranch = partner.branches.find(branch => branch.id === effectiveBranchId);
   const catalogHref = storeSettings.catalog_enabled && storeSettings.catalog_slug && (!effectiveBranchId || catalogBranch)
-    ? '/catalogo?loja=' + encodeURIComponent(storeSettings.catalog_slug) + (catalogBranch ? '&unidade=' + encodeURIComponent(catalogBranch.id) : '')
+    ? '/c/' + encodeURIComponent(storeSettings.catalog_slug) + (catalogBranch ? '/' + encodeURIComponent(catalogBranch.id) : '')
     : '';
 
   function selectMobileSection(section: PartnerMobileSection) {
