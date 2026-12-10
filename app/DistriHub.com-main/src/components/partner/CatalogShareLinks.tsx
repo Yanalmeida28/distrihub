@@ -12,12 +12,12 @@ export function CatalogShareLinks({ slug, branches, selectedBranchId }: Props) {
   const [error, setError] = useState('');
   if (!slug) return null;
 
-  const general = `/catalogo?loja=${encodeURIComponent(slug)}`;
+  const general = `/c/${encodeURIComponent(slug)}`;
   const links = [
     ...(!selectedBranchId ? [{ id: 'general', name: 'Catálogo geral — escolher filial', href: general }] : []),
     ...branches.filter(branch => branch.is_active && (!selectedBranchId || branch.id === selectedBranchId)).map(branch => ({
       id: branch.id, name: branch.name,
-      href: `${general}&unidade=${encodeURIComponent(branch.id)}`,
+      href: `${general}/${encodeURIComponent(branch.id)}`,
     })),
   ];
 
