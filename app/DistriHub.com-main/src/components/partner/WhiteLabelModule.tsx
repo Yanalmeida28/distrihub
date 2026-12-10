@@ -20,7 +20,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
   const [settings, setSettings] = useState(initialSettings);
   const [editedTheme, setEditedTheme] = useState<NonNullable<StorePersonalization['panel']>['theme']>();
   const catalogHref = settings.catalog_slug && (!selectedBranchId || catalogBranch)
-    ? '/catalogo?loja=' + encodeURIComponent(settings.catalog_slug) + (catalogBranch ? '&unidade=' + encodeURIComponent(catalogBranch.id) : '') : '';
+    ? '/c/' + encodeURIComponent(settings.catalog_slug) + (catalogBranch ? '/' + encodeURIComponent(catalogBranch.id) : '') : '';
   const [activeTab, setActiveTab] = useState<'painel' | 'cupom' | 'catalogo' | 'pdv'>('painel');
   const receiptFrame = useRef<HTMLIFrameElement>(null);
   const renderReceiptPreview = useCallback(() => {
