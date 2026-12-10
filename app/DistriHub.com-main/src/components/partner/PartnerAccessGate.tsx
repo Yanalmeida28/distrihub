@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { Lock, Shield, UserCheck, X } from 'lucide-react';
+import { Lock, Shield, UserCheck, X, Delete, Fingerprint } from 'lucide-react';
 import type { PanelPreferences, PartnerIdentity } from '../../types';
 import { supabase } from '../../lib/supabase';
 import { authorizeOwner, authorizePin, rememberOperatorAccess, revokeOperatorSession, type PartnerAccess, type PinOperator } from '../../lib/partnerAccess';
@@ -226,7 +226,7 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
   }
   const owner = mode === 'owner';
   return <div className="modal-backdrop" onClick={close}>
-    <div className="modal-content single-panel-modal" data-panel-theme={panelTheme} role="dialog" aria-modal="true"
+    <div className={`modal-content single-panel-modal${owner ? '' : ' operator-pin-modal'}`} data-panel-theme={panelTheme} role="dialog" aria-modal="true"
       aria-labelledby="operator-access-title" onClick={event => event.stopPropagation()}>
       <div className="single-panel-header"><h3 id="operator-access-title">
         {owner ? <Shield size={18} /> : <UserCheck size={18} />}{' '}
@@ -236,14 +236,22 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
       <div className="single-panel-body">
         <form onSubmit={submit} className="single-panel-form">
           {!owner ? <>
-            <p>Selecione seu nome e digite o PIN para entrar diretamente na sua filial.</p>
+            <div className="operator-pin-intro"><Fingerprint size={30} aria-hidden="true" /><p>Selecione seu nome e digite o PIN.</p></div>
             <label>Colaborador<select aria-label="Colaborador" value={selected} disabled={busy || loading} onChange={event => setSelected(event.target.value)} required>
               <option value="">{loading ? 'Carregando…' : 'Selecione seu nome'}</option>
               {directory.map(row => <option key={row.id} value={row.id} disabled={!row.active}>{row.name} — {row.branch_name ?? 'Filial não definida'}{row.can_access_all_branches ? ' · Todas as filiais autorizadas' : ''}{!row.active ? ' · Inativo' : ''}</option>)}
             </select></label>
             <button type="button" className="single-panel-secondary" disabled={busy || loading} onClick={() => setRetry(value => value + 1)}>Atualizar operadores</button>
             <label><span><Lock size={14} /> PIN de acesso</span><input aria-label="PIN de acesso" type="password" inputMode="numeric" autoComplete="off"
-              value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, ''))} minLength={4} maxLength={8} required disabled={busy} /></label>
+              value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))} minLength={4} maxLength={8} required disabled={busy} className="operator-pin-input" /></label>
+            <div className="operator-pin-keypad" role="group" aria-label="Teclado numérico do PIN">
+              {['1','2','3','4','5','6','7','8','9','clear','0','delete'].map(key =>
+                <button key={key} type="button" disabled={busy || (key !== 'clear' && key !== 'delete' && pin.length >= 8)}
+                  aria-label={key === 'clear' ? 'Limpar PIN' : key === 'delete' ? 'Apagar último dígito' : key}
+                  onClick={() => setPin(value => key === 'clear' ? '' : key === 'delete' ? value.slice(0,-1) : (value + key).slice(0,8))}>
+                  {key === 'clear' ? <span>Limpar</span> : key === 'delete' ? <Delete size={21} aria-hidden="true" /> : key}
+                </button>)}
+            </div>
             {directoryError && <p role="alert">{directoryError} <button type="button" className="single-panel-secondary" onClick={() => setRetry(value => value + 1)}>Tentar novamente</button></p>}
             {!loading && !directoryError && directory.length === 0 && <p role="status">Nenhum colaborador ativo disponível nesta conta. Verifique o cadastro na Área do proprietário.</p>}
           </> : identity.salespersonId ? <p>Para liberar o acesso geral, entre com a conta do proprietário.</p> : <>
@@ -255,6 +263,7 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
           <button className="single-panel-confirm" disabled={busy || (!owner && (loading || Boolean(directoryError) || !directory.some(row => row.active)))}>
             {busy ? 'Conferindo…' : owner ? identity.salespersonId ? 'Entrar com a conta do proprietário' : 'Confirmar proprietário' : 'Entrar na minha filial'}
           </button>
+          {!owner && <p className="operator-pin-footer"><Shield size={14} aria-hidden="true" /> Acesso protegido</p>}
           {onClose && <button type="button" className="single-panel-secondary" disabled={busy} onClick={close}>Cancelar</button>}
           {!onClose && <button type="button" className="single-panel-secondary" disabled={busy} onClick={() => void exitAccount()}>Sair da conta</button>}
         </form>
