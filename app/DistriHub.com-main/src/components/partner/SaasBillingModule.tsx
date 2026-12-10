@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ShieldCheck, CreditCard } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { mercadoPagoCheckoutUrl, saasInvoiceLabels, saasStatusLabels } from '../../lib/saas';
 import type { useSaasSubscription } from '../../hooks/useSaasSubscription';
@@ -11,6 +12,14 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [cancelConfirm, setCancelConfirm] = useState(false);
+  const [checkoutReview, setCheckoutReview] = useState(false);
+  const checkoutDialog = useRef<HTMLDialogElement>(null);
+  const checkoutAllowed = subscription?.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending;
+  useEffect(() => {
+    const dialog = checkoutDialog.current;
+    if (checkoutReview && checkoutAllowed && dialog && !dialog.open) dialog.showModal();
+    else if ((!checkoutReview || !checkoutAllowed) && dialog?.open) dialog.close();
+  }, [checkoutReview, checkoutAllowed]);
   const [extraBranches, setExtraBranches] = useState('1');
   async function requestBranches() {
     if (!supabase || busy) return;
@@ -89,10 +98,32 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
       {subscription.provider_cancel_pending && <p role="status">Cancelamento no Mercado Pago em processamento.</p>}
       <div className="subscription-actions">
         {subscription.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending &&
-          <button className="module-submit-btn" disabled={busy} onClick={checkout}>{busy ? 'Aguarde...' : subscription.provider_status === 'authorized' ? 'Consultar pagamento no Mercado Pago' : 'Assinar com Mercado Pago'}</button>}
+          <button className="module-submit-btn" disabled={busy} onClick={() => { setMessage(null); setCheckoutReview(true); }}>{busy ? 'Aguarde...' : subscription.provider_status === 'authorized' ? 'Consultar pagamento no Mercado Pago' : 'Assinar com Mercado Pago'}</button>}
         {subscription.auto_renew && <button className="rma-advance-btn" disabled={busy} onClick={() => setCancelConfirm(true)}>Cancelar renovação</button>}
         <button className="rma-advance-btn" disabled={busy || loading} onClick={() => void refresh()}>Atualizar assinatura</button>
       </div>
+      <dialog ref={checkoutDialog} aria-labelledby="saas-checkout-title" onClose={() => setCheckoutReview(false)}
+        onCancel={event => { if (busy) event.preventDefault(); }}
+        style={{ width: 'min(440px, calc(100% - 24px))', maxHeight: '90dvh', overflowY: 'auto', border: '1px solid rgba(127,155,184,.4)', borderRadius: 18, padding: 0, background: 'var(--bg, Canvas)', color: 'inherit' }}>
+        <div className="module-card" style={{ margin: 0, padding: 20, display: 'grid', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#3b9bed' }}><CreditCard size={24} aria-hidden="true" /><strong>DistriHub</strong></div>
+          <h3 id="saas-checkout-title" style={{ margin: 0 }}>Pagamento da assinatura</h3>
+          <p style={{ margin: 0 }}>Confira os dados antes de continuar para o Mercado Pago.</p>
+          <div className="module-card" style={{ margin: 0, display: 'grid', gap: 8 }}>
+            {subscription.company_name && <strong>{subscription.company_name}</strong>}
+            <span>Plano {subscription.plans?.find(plan => plan.id === subscription.plan_id)?.name ?? subscription.plan_id}</span>
+            <span>{saasStatusLabels[subscription.status]}</span>
+            <span>{subscription.provider_status === 'authorized' ? 'Mensalidade contratada' : 'Valor da próxima autorização'}</span>
+            <strong style={{ fontSize: 26 }}>{money.format(subscription.provider_status === 'authorized' ? subscription.authorized_monthly_amount ?? subscription.monthly_amount : subscription.quoted_monthly_amount ?? subscription.monthly_amount)}/mês</strong>
+            {subscription.next_billing_at && <span>Próxima cobrança: {date(subscription.next_billing_at)}</span>}
+          </div>
+          <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}><ShieldCheck size={20} aria-hidden="true" /> Pagamento seguro via Mercado Pago</p>
+          <p style={{ margin: 0 }}>Você será direcionado ao ambiente externo. A confirmação depende do retorno do provedor de pagamento.</p>
+          {message && <p role="alert">{message}</p>}
+          <button type="button" className="module-submit-btn" disabled={busy || !checkoutAllowed || loading} onClick={() => void checkout()}>{busy ? 'Aguarde...' : 'Continuar para Mercado Pago'}</button>
+          <button type="button" className="rma-advance-btn" disabled={busy} onClick={() => setCheckoutReview(false)}>Voltar ao DistriHub</button>
+        </div>
+      </dialog>
       {cancelConfirm && <div className="module-card">
         <p>Cancelar as próximas cobranças? O acesso permanece até o fim do período contratado.</p>
         <button className="rma-advance-btn" disabled={busy} onClick={cancel}>Confirmar cancelamento</button>
