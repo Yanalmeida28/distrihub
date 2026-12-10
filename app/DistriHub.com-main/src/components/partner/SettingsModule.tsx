@@ -2,7 +2,7 @@ import { PrinterSettings } from './PrinterSettings';
 import { CompanyRegistration } from '../CompanyRegistration';
 import { SharedCheckoutSettings } from './SharedCheckoutSettings';
 import { OwnerPasswordSettings } from './OwnerPasswordSettings';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Settings, User, Mail, Phone, Lock, CreditCard,
   Check, X, Crown, Zap, Building2, Receipt, ArrowUpCircle, ArrowDownCircle,
@@ -47,6 +47,8 @@ const plans: Plan[] = planIds.map(id => ({
 
 export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, isActive = true, canManageOwnerPassword = false, canManageAccount = true }: Props) {
   const [section, setSection] = useState<string | null>(null);
+  const categoryMenu = useRef<HTMLElement>(null);
+  const focusCategory = useRef<string | null>(null);
   const [accountName, setAccountName] = useState(profile?.account_name ?? '');
   const [whatsapp, setWhatsapp] = useState(profile?.whatsapp ?? '');
   const [saving, setSaving] = useState(false);
@@ -72,6 +74,17 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
     { id: 'invoices', label: 'Faturas', icon: Receipt, enabled: Boolean(profile?.id) },
   ].filter(item => item.enabled);
   const selected = categories.find(item => item.id === section);
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!focusCategory.current) return;
+    const target = categoryMenu.current?.querySelector<HTMLButtonElement>(`[data-settings-category="${focusCategory.current}"]`);
+    focusCategory.current = null;
+    target?.focus();
+  }, [selectedId]);
+  function changeSection(next: string | null) {
+    focusCategory.current = next ? 'back' : selectedId ?? null;
+    setSection(next);
+  }
   async function handleSave() {
     setError(null);
     setSaving(true);
@@ -150,9 +163,9 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
           .settings-module[data-settings-active="billing"] .saas-billing-devices, .settings-module[data-settings-active="billing"] .saas-billing-invoices { display:none; }
         }
       `}</style>
-      <nav className="settings-category-menu" aria-label="Categorias de configurações">
-        {selected ? <button type="button" className="settings-back" onClick={() => setSection(null)}><Menu size={20} /> Configurações / {selected.label}</button> :
-          categories.map(({ id, label, icon: Icon }) => <button type="button" key={id} onClick={() => setSection(id)}><Icon size={23} aria-hidden="true" />{label}</button>)}
+      <nav ref={categoryMenu} className="settings-category-menu" aria-label="Categorias de configurações">
+        {selected ? <button type="button" className="settings-back" data-settings-category="back" onClick={() => changeSection(null)}><Menu size={20} aria-hidden="true" /> Configurações / {selected.label}</button> :
+          categories.map(({ id, label, icon: Icon }) => <button type="button" key={id} data-settings-category={id} onClick={() => changeSection(id)}><Icon size={23} aria-hidden="true" />{label}</button>)}
       </nav>
       <div data-settings-section="printing" tabIndex={-1} className="settings-mobile-target"><PrinterSettings /></div>
 

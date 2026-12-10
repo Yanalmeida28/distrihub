@@ -17,6 +17,51 @@
 .personalization-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .personalization-tabs button { padding: 10px 16px; border: 1px solid var(--dh-border); border-radius: 8px; color: var(--dh-text); background: var(--dh-surface); }
 .personalization-tabs button.active { background: var(--dh-blue); color: var(--dh-on-primary); border-color: var(--dh-blue); }
+.personalization-module .personalization-tabs[hidden] { display: none; }
+.personalization-menu-toggle,
+.personalization-card > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--panel-theme-text, var(--dh-text));
+  cursor: pointer;
+}
+.personalization-menu-toggle {
+  width: 100%;
+  margin: 12px 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--panel-theme-border, var(--dh-border));
+  border-radius: 8px;
+  background: var(--panel-theme-card, var(--dh-surface));
+}
+.personalization-card > summary { list-style: none; font-weight: 700; }
+.personalization-card > summary::-webkit-details-marker { display: none; }
+.personalization-menu-toggle[aria-expanded="true"] > svg,
+.personalization-card[open] > summary > svg { transform: rotate(180deg); }
+.personalization-card-content { padding-top: 8px; min-width: 0; }
+.personalization-module :is(button, summary):focus-visible {
+  outline: 2px solid var(--panel-theme-accent, var(--dh-blue));
+  outline-offset: 2px;
+}
+
+.saas-checkout-dialog {
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--panel-theme-border, var(--dh-border));
+  border-radius: 18px;
+  background: var(--panel-theme-surface, var(--dh-surface));
+  color: var(--panel-theme-text, var(--dh-text));
+}
+.saas-checkout-dialog::backdrop { background: rgb(5 15 26 / 70%); }
+.saas-checkout-dialog .saas-checkout-content { display: grid; gap: 14px; margin: 0; padding: clamp(12px, 4vw, 20px); }
+.saas-checkout-brand { display: flex; align-items: center; gap: 10px; color: var(--panel-theme-accent, var(--dh-blue)); }
+.saas-checkout-summary { display: grid; gap: 8px; margin: 0; overflow-wrap: anywhere; }
+.saas-checkout-summary strong { min-width: 0; }
 .personalization-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .personalization-presets button { display: flex; align-items: center; gap: 7px; padding: 12px; border: 1px solid var(--dh-border); border-radius: 10px; background: var(--dh-surface); color: var(--dh-text); }
 .personalization-presets button[aria-pressed="true"] { border-color: var(--dh-blue); box-shadow: 0 0 0 1px var(--dh-blue); }

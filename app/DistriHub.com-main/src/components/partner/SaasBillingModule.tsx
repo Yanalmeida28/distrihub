@@ -14,11 +14,15 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [checkoutReview, setCheckoutReview] = useState(false);
   const checkoutDialog = useRef<HTMLDialogElement>(null);
-  const checkoutAllowed = subscription?.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending;
+  const checkoutAllowed = isActive && subscription?.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending;
+  const contractedAmount = subscription?.authorized_monthly_amount ?? subscription?.monthly_amount;
+  const quotedAmount = subscription?.quoted_monthly_amount ?? subscription?.monthly_amount;
+  const alreadyAuthorized = subscription?.provider_status === 'authorized';
   useEffect(() => {
     const dialog = checkoutDialog.current;
     if (checkoutReview && checkoutAllowed && dialog && !dialog.open) dialog.showModal();
     else if ((!checkoutReview || !checkoutAllowed) && dialog?.open) dialog.close();
+    if (!checkoutAllowed && checkoutReview) setCheckoutReview(false);
   }, [checkoutReview, checkoutAllowed]);
   const [extraBranches, setExtraBranches] = useState('1');
   async function requestBranches() {
@@ -35,7 +39,7 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
     finally { setBusy(false); }
   }
   async function checkout() {
-    if (!supabase || busy) return;
+    if (!supabase || busy || !checkoutAllowed || loading) return;
     setBusy(true); setMessage(null);
     try {
       const { data, error: checkoutError } = await supabase.functions.invoke('saas-checkout', { body: {} });
@@ -68,7 +72,7 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
     <h3 className="saas-billing-main">Assinatura DistriHub</h3>
     {loading && <p role="status">Verificando assinatura...</p>}
     {error && <p role="alert">{error}</p>}
-    {message && <p role="status">{message}</p>}
+    {message && !checkoutReview && <p role="status">{message}</p>}
     {subscription && <>
       <div className="saas-billing-main">
       <p><strong>{saasStatusLabels[subscription.status]}</strong> · Plano {subscription.effective_plan}</p>
@@ -105,19 +109,19 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
         {subscription.auto_renew && <button className="rma-advance-btn" disabled={busy} onClick={() => setCancelConfirm(true)}>Cancelar renovação</button>}
         <button className="rma-advance-btn" disabled={busy || loading} onClick={() => void refresh()}>Atualizar assinatura</button>
       </div>
-      <dialog ref={checkoutDialog} aria-labelledby="saas-checkout-title" onClose={() => setCheckoutReview(false)}
-        onCancel={event => { if (busy) event.preventDefault(); }}
-        style={{ width: 'min(440px, calc(100% - 24px))', maxHeight: '90dvh', overflowY: 'auto', border: '1px solid rgba(127,155,184,.4)', borderRadius: 18, padding: 0, background: 'var(--bg, Canvas)', color: 'inherit' }}>
-        <div className="module-card" style={{ margin: 0, padding: 20, display: 'grid', gap: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#3b9bed' }}><CreditCard size={24} aria-hidden="true" /><strong>DistriHub</strong></div>
+      <dialog ref={checkoutDialog} className="saas-checkout-dialog" aria-labelledby="saas-checkout-title"
+        onClose={() => setCheckoutReview(false)} onCancel={event => { if (busy) event.preventDefault(); }}>
+        <div className="module-card saas-checkout-content">
+          <div className="saas-checkout-brand"><CreditCard size={24} aria-hidden="true" /><strong>DistriHub</strong></div>
           <h3 id="saas-checkout-title" style={{ margin: 0 }}>Pagamento da assinatura</h3>
           <p style={{ margin: 0 }}>Confira os dados antes de continuar para o Mercado Pago.</p>
-          <div className="module-card" style={{ margin: 0, display: 'grid', gap: 8 }}>
+          <div className="module-card saas-checkout-summary">
             {subscription.company_name && <strong>{subscription.company_name}</strong>}
             <span>Plano {subscription.plans?.find(plan => plan.id === subscription.plan_id)?.name ?? subscription.plan_id}</span>
             <span>{saasStatusLabels[subscription.status]}</span>
-            <span>{subscription.provider_status === 'authorized' ? 'Mensalidade contratada' : 'Valor da próxima autorização'}</span>
-            <strong style={{ fontSize: 26 }}>{money.format(subscription.provider_status === 'authorized' ? subscription.authorized_monthly_amount ?? subscription.monthly_amount : subscription.quoted_monthly_amount ?? subscription.monthly_amount)}/mês</strong>
+            {alreadyAuthorized && contractedAmount !== undefined && <span>Mensalidade contratada: <strong>{money.format(contractedAmount)}/mês</strong></span>}
+            {quotedAmount !== undefined && (!alreadyAuthorized || quotedAmount !== contractedAmount) &&
+              <span>Valor da próxima autorização: <strong>{money.format(quotedAmount)}/mês</strong></span>}
             {subscription.next_billing_at && <span>Próxima cobrança: {date(subscription.next_billing_at)}</span>}
           </div>
           <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}><ShieldCheck size={20} aria-hidden="true" /> Pagamento seguro via Mercado Pago</p>

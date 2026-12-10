@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, ImagePlus, Palette, Printer, Upload, Wand2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, Upload, Wand2 } from 'lucide-react';
 import type { PartnerBranch, PartnerCustomer, StoreSettings, StorePersonalization } from '../../types';
 import { printSale, type ReceiptDetails } from '../../lib/salePrint';
 import { CatalogShareLinks } from './CatalogShareLinks';
@@ -15,6 +15,13 @@ type WhiteLabelModuleProps = {
   branches?: Pick<PartnerBranch, 'id' | 'name' | 'is_active'>[];
 };
 
+function PersonalizationCard({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) {
+  return <details className="module-card personalization-card" open={open}>
+    <summary>{title}<ChevronDown size={16} aria-hidden="true" /></summary>
+    <div className="personalization-card-content">{children}</div>
+  </details>;
+}
+
 export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist, receiptDetails, branches = [], selectedBranchId, limitedPersonalization = false }: WhiteLabelModuleProps) {
   const catalogBranch = branches.find(branch => branch.id === selectedBranchId && branch.is_active);
   const [settings, setSettings] = useState(initialSettings);
@@ -22,6 +29,13 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
   const catalogHref = settings.catalog_slug && (!selectedBranchId || catalogBranch)
     ? '/c/' + encodeURIComponent(settings.catalog_slug) + (catalogBranch ? '/' + encodeURIComponent(catalogBranch.id) : '') : '';
   const [activeTab, setActiveTab] = useState<'painel' | 'cupom' | 'catalogo' | 'pdv'>('painel');
+  const [menuOpen, setMenuOpen] = useState(true);
+  const categories = [
+    { id: 'painel', label: 'Painel' },
+    { id: 'cupom', label: limitedPersonalization ? 'Cupom e foto' : 'Cupom e termos' },
+    { id: 'catalogo', label: 'Catálogo' },
+    { id: 'pdv', label: 'PDV' },
+  ] as const;
   const receiptFrame = useRef<HTMLIFrameElement>(null);
   const renderReceiptPreview = useCallback(() => {
     const frame = receiptFrame.current?.contentWindow;
@@ -112,8 +126,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
   }
 
   const companyLogo = (
-    <div className="module-card">
-      <div className="module-card-title"><ImagePlus size={16} /> {limitedPersonalization ? 'Foto ou logotipo da empresa' : 'Logotipo da Loja'}</div>
+    <PersonalizationCard title={limitedPersonalization ? 'Foto ou logotipo da empresa' : 'Logotipo da Loja'}>
       <div className="upload-area">
         {logoPreview ? (
           <div className="upload-preview">
@@ -129,7 +142,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
           </label>
         )}
       </div>
-    </div>
+    </PersonalizationCard>
   );
 
   return (
@@ -147,15 +160,18 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
       {!limitedPersonalization &&
       <label className="personalization-text-field">Fuso do dia comercial<select aria-label="Fuso do dia comercial" value={settings.personalization?.business_time_zone ?? ''} onChange={e => updatePreference('business_time_zone', e.target.value || undefined)}><option value="">Manter comportamento atual</option><option value="America/Manaus">Manaus (America/Manaus)</option><option value="America/Sao_Paulo">Brasília (America/Sao_Paulo)</option></select></label>
       }
-      <nav className="personalization-tabs" aria-label="Seções de personalização">
-        {([{ id: 'painel', label: 'Painel' }, { id: 'cupom', label: limitedPersonalization ? 'Cupom e foto' : 'Cupom e termos' }, { id: 'catalogo', label: 'Catálogo' }, { id: 'pdv', label: 'PDV' }] as const)
-          .filter(tab => !limitedPersonalization || tab.id === 'painel' || tab.id === 'cupom').map(tab => (
+      <button type="button" className="personalization-menu-toggle" aria-expanded={menuOpen}
+        aria-controls="personalization-categories" onClick={() => setMenuOpen(value => !value)}>
+        Categorias · {categories.find(category => category.id === activeTab)?.label}
+        <ChevronDown size={18} aria-hidden="true" />
+      </button>
+      <nav id="personalization-categories" className="personalization-tabs" aria-label="Seções de personalização" hidden={!menuOpen}>
+        {categories.filter(tab => !limitedPersonalization || tab.id === 'painel' || tab.id === 'cupom').map(tab => (
           <button key={tab.id} type="button" className={activeTab === tab.id ? 'active' : ''} aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>
         ))}
       </nav>
       {!limitedPersonalization && <section hidden={activeTab !== 'pdv'} aria-label="Personalização do PDV">
-        <div className="module-card">
-          <div className="module-card-title">Leitor de código de barras</div>
+        <PersonalizationCard title="Leitor de código de barras" open>
           <div className="print-toggle-list">
             <label className="print-toggle-item">
               <input
@@ -178,11 +194,10 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
             </label>
           </div>
           <p className="otp-description">As opções são independentes e podem ficar ativadas ao mesmo tempo. A câmera abre pelo botão no campo de busca do PDV, solicita permissão e usa a câmera traseira; requer acesso ao site por HTTPS. Cadastre o código no SKU do produto.</p>
-        </div>
+        </PersonalizationCard>
       </section>}
       <section hidden={activeTab !== 'painel'} aria-label="Aparência do painel">
-        <div className="module-card">
-          <div className="module-card-title"><Palette size={16} /> Aparência do painel</div>
+        <PersonalizationCard title="Aparência do painel" open>
           <div className="personalization-fields">
             <label>Tema do painel
               <select aria-label="Tema do painel" value={panel.theme} onChange={event => changeTheme(event.target.value as typeof panel.theme)}>
@@ -203,13 +218,12 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
             <button type="button" disabled>Botão de exemplo</button>
           </div>
           <p className="otp-description">{limitedPersonalization ? 'O tema salvo vale para o painel da empresa em todas as filiais.' : 'As opções ajustam textos de formulários e tabelas, espaçamento dos cartões e cantos do painel.'}</p>
-        </div>
+        </PersonalizationCard>
       </section>
       <section hidden={activeTab !== 'cupom'} aria-label="Personalização do cupom">
         {limitedPersonalization && companyLogo}
         <div className="personalization-receipt-grid">
-          <div className="module-card">
-            <div className="module-card-title"><Printer size={16} /> Formato do cupom</div>
+          <PersonalizationCard title="Formato do cupom" open>
             <div className="personalization-fields">
               <label>Largura do papel<select aria-label="Largura do papel do cupom" value={receipt.paper_width} onChange={e => updatePreference('receipt', { ...receipt, paper_width: e.target.value as typeof receipt.paper_width })}><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
               <label>Tamanho da fonte<select aria-label="Fonte do cupom" value={receipt.font_size} onChange={e => updatePreference('receipt', { ...receipt, font_size: Number(e.target.value) as typeof receipt.font_size })}>{[10, 12, 14, 16].map(size => <option key={size} value={size}>{size} px</option>)}</select></label>
@@ -219,7 +233,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
               {([{ key: 'show_phone', label: 'Telefone do cliente' }, { key: 'show_address', label: 'Endereço do cliente' }, { key: 'show_document', label: 'CPF/CNPJ do cliente' }, { key: 'show_salesperson', label: 'Nome do colaborador' }] as const).map(option => <label className="print-toggle-item" key={option.key}><input type="checkbox" aria-label={option.label} checked={receipt[option.key]} onChange={e => updatePreference('receipt', { ...receipt, [option.key]: e.target.checked })} /><span>{option.label}</span></label>)}
             </div>
             <p className="otp-description">Salve a personalização para aplicá-la às vendas. Para imprimir este desenho sem abrir a janela do navegador, instale o Conector v2 e teste o modo Personalizado direto em Configurações. Use o mesmo papel nos dois locais. A impressão pelo navegador continua disponível; o modo texto simples não preserva este desenho.</p>
-          </div>
+          </PersonalizationCard>
           <div className="personalization-receipt-stage"><span>Prévia ilustrativa</span>
             <iframe ref={receiptFrame} title="Cupom personalizado" onLoad={renderReceiptPreview} style={{ width: receipt.paper_width === '58' ? '58mm' : '80mm', maxWidth: '100%', height: 720, border: 0, background: 'white' }} />
           </div>
@@ -229,32 +243,31 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
         <span className="section-divider-label">Impressão & Cupom Não Fiscal</span>
       </div>
 
-      <div className="module-card">
-        <div className="module-card-title"><Printer size={16} /> Texto do Rodapé do Cupom</div>
+      <PersonalizationCard title="Texto do rodapé do cupom">
         <textarea
           className="notice-input"
+          aria-label="Texto do rodapé do cupom"
           value={settings.receipt_footer_text ?? ''}
           onChange={(e) => onUpdate({ receipt_footer_text: e.target.value })}
           placeholder="Ex: Obrigado pela preferência! Volte sempre. / Garantia de 90 dias conforme termo."
           rows={3}
         />
-      </div>
+      </PersonalizationCard>
 
-      {!limitedPersonalization && <div className="module-card">
-        <label className="module-card-title" htmlFor="service-warranty-terms">Termo de Garantia de Serviços</label>
+      {!limitedPersonalization && <PersonalizationCard title="Termo de garantia de serviços">
         <p className="otp-description">Informe os prazos, a cobertura e as condições de garantia dos serviços prestados. Este termo será exibido nas Ordens de Serviço.</p>
         <textarea
           id="service-warranty-terms"
+          aria-label="Termo de Garantia de Serviços"
           className="notice-input"
           value={settings.service_warranty_terms ?? ''}
           onChange={(e) => onUpdate({ service_warranty_terms: e.target.value })}
           placeholder="Digite o termo de garantia dos serviços da sua loja..."
           rows={6}
         />
-      </div>}
+      </PersonalizationCard>}
 
-      <div className="module-card">
-        <div className="module-card-title">Opções de Impressão</div>
+      <PersonalizationCard title="Opções de impressão">
         <div className="print-toggle-list">
           <label className="print-toggle-item">
             <input
@@ -274,7 +287,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
           </label>
         </div>
         <p className="otp-description">A logo da loja também aparece automaticamente nas ordens de serviço.</p>
-      </div>
+      </PersonalizationCard>
 
       </section>
       {!limitedPersonalization && <>
@@ -282,8 +295,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
       <div className="module-grid two-col">
         {companyLogo}
 
-        <div className="module-card">
-          <div className="module-card-title"><ImagePlus size={16} /> Banner do Catálogo Público</div>
+        <PersonalizationCard title="Banner do catálogo público">
           <div className="upload-area">
             {bannerPreview ? (
               <div className="upload-preview banner">
@@ -299,13 +311,12 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
               </label>
             )}
           </div>
-        </div>
+        </PersonalizationCard>
       </div>
 
         <CatalogShareLinks slug={settings.catalog_slug ?? ''} branches={branches} selectedBranchId={selectedBranchId} />
-        <div className="module-card"><h4>Link e disponibilidade do catálogo</h4><label className="print-toggle-item"><input type="checkbox" checked={settings.catalog_enabled} onChange={e => onUpdate({ catalog_enabled: e.target.checked })} /> Ativar catálogo público</label><label className="personalization-text-field">Nome base no link (compartilhado entre filiais)<input maxLength={40} value={settings.catalog_slug ?? ''} onChange={e => onUpdate({ catalog_slug: e.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9-]/g, '') || null })} /></label>{catalogHref && <a href={catalogHref} target="_blank" rel="noopener noreferrer">{catalogBranch ? `Abrir catálogo: ${catalogBranch.name}` : 'Abrir catálogo geral'}</a>}<p>Salve as alterações antes de compartilhar o link.</p></div>
-        <div className="module-card">
-          <div className="module-card-title">Apresentação do catálogo público</div>
+        <PersonalizationCard title="Link e disponibilidade do catálogo" open><label className="print-toggle-item"><input type="checkbox" checked={settings.catalog_enabled} onChange={e => onUpdate({ catalog_enabled: e.target.checked })} /> Ativar catálogo público</label><label className="personalization-text-field">Nome base no link (compartilhado entre filiais)<input maxLength={40} value={settings.catalog_slug ?? ''} onChange={e => onUpdate({ catalog_slug: e.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9-]/g, '') || null })} /></label>{catalogHref && <a href={catalogHref} target="_blank" rel="noopener noreferrer">{catalogBranch ? `Abrir catálogo: ${catalogBranch.name}` : 'Abrir catálogo geral'}</a>}<p>Salve as alterações antes de compartilhar o link.</p></PersonalizationCard>
+        <PersonalizationCard title="Apresentação do catálogo público">
           <label className="personalization-text-field">Mensagem de boas-vindas<textarea className="notice-input" aria-label="Mensagem de boas-vindas do catálogo" maxLength={400} rows={3} value={catalog.welcome_message} onChange={e => updatePreference('catalog', { ...catalog, welcome_message: e.target.value })} placeholder="Apresente sua loja e convide o cliente a conhecer os produtos." /></label>
           <div className="personalization-fields">
             <label>Cartões dos produtos<select aria-label="Tamanho dos cartões do catálogo" value={catalog.card_size} onChange={e => updatePreference('catalog', { ...catalog, card_size: e.target.value as typeof catalog.card_size })}><option value="normal">Amplo</option><option value="compact">Compacto</option></select></label>
@@ -323,18 +334,20 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
             {catalog.show_whatsapp && catalogWhatsappUrl(catalog.whatsapp_phone) && <span className="personalization-whatsapp-preview">Falar com a loja no WhatsApp</span>}
           </div>
           <p className="otp-description">A prévia é reduzida. Salve para aplicar ao catálogo público da loja.</p>
-        </div>
+        </PersonalizationCard>
       </section>
-      <div className="module-card" hidden={activeTab !== 'painel'}>
-        <div className="module-card-title">Aviso Interno</div>
+      <section hidden={activeTab !== 'painel'}>
+      <PersonalizationCard title="Aviso interno">
         <textarea
           className="notice-input"
+          aria-label="Aviso interno"
           value={settings.internal_notice ?? ''}
           onChange={(e) => onUpdate({ internal_notice: e.target.value })}
           placeholder="Ex: Promoção de baterias até sexta — peça com antecedência!"
           rows={3}
         />
-      </div>
+      </PersonalizationCard>
+      </section>
       </>}
 
       {reading && <p role="status">Preparando imagem...</p>}

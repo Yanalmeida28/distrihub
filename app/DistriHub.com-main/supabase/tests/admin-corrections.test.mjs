@@ -132,22 +132,17 @@ test('staff settings expose printer controls without account, password, billing 
  } finally {await act(async()=>r.unmount());}
 });
 
-test('mobile settings shortcuts focus and scroll within the current settings panel', async () => {
+test('mobile settings categories keep selection and keyboard focus inside the current panel', async () => {
  const SettingsModule = loadSettingsModule();
  const props = { saas:{subscription:null}, canManageOwnerPassword:true, user:{id:'owner'},
   branchManagement:React.createElement('div'), onProfileUpdate:async()=>{} };
- const calls = [];
- const mounted = new Map();
+ const focus = [];
+ const mounted = [];
  const createNodeMock = node => {
-  if (node.props.className !== 'panel-module settings-module') return null;
-  const panel = { querySelector(selector) {
-   return {
-    focus(options) { calls.push({ panel, selector, action:'focus', options }); },
-    scrollIntoView(options) { calls.push({ panel, selector, action:'scroll', options }); },
-   };
-  } };
-  mounted.set(mounted.size, panel);
-  return panel;
+  if (node.props.className !== 'settings-category-menu') return null;
+  const menu = { querySelector: selector => ({ focus: () => focus.push([menu,selector]) }) };
+  mounted.push(menu);
+  return menu;
  };
  let renderer;
  await act(async () => {
@@ -156,20 +151,18 @@ test('mobile settings shortcuts focus and scroll within the current settings pan
   ), {createNodeMock});
  });
  try {
-  const nav = renderer.root.findAllByProps({ 'aria-label':'Ir para seção de configurações' })[1];
-  const buttons = nav.findAllByType('button');
-  const sections = ['printing','branches','cash','account','security','billing'];
-  assert.equal(nav.findAllByType('a').length, 0);
-  assert.equal(buttons.length, sections.length);
-  for (const [index, button] of buttons.entries()) {
-   assert.equal(button.props.type, 'button');
-   const section = sections[index];
-   assert.equal(renderer.root.findAllByProps({ 'data-settings-section':section }).length, 2);
-   await act(async () => button.props.onClick());
-   assert.deepEqual(calls.splice(0).map(({panel,selector,action}) => [panel === mounted.get(1),selector,action]), [
-    [true,`[data-settings-section="${section}"]`,'focus'],
-    [true,`[data-settings-section="${section}"]`,'scroll'],
-   ]);
+  const nav = () => renderer.root.findAllByProps({ 'aria-label':'Categorias de configurações' })[1];
+  const panels = () => renderer.root.findAllByProps({className:'panel-module settings-module'});
+  const sections = ['account','branches','security','printing','cash','billing'];
+  assert.equal(nav().findAllByType('a').length, 0);
+  assert.deepEqual(nav().findAllByType('button').map(button=>button.props['data-settings-category']), sections);
+  for (const section of sections) {
+   await act(async () => nav().findByProps({'data-settings-category':section}).props.onClick());
+   assert.deepEqual(panels().map(panel => panel.props['data-settings-active']), ['menu',section]);
+   assert.deepEqual(focus.pop(),[mounted[1],'[data-settings-category="back"]']);
+   await act(async () => nav().findByProps({'data-settings-category':'back'}).props.onClick());
+   assert.deepEqual(panels().map(panel => panel.props['data-settings-active']), ['menu','menu']);
+   assert.deepEqual(focus.pop(),[mounted[1],`[data-settings-category="${section}"]`]);
   }
  } finally { await act(async () => renderer.unmount()); }
 });

@@ -47,9 +47,10 @@ function App() {
 function AppContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const superAdminAuth = useSuperAdminAuth();
 
-  const shortCatalog = typeof window !== 'undefined' ? /^\/c\/([^/]+)(?:\/([^/]+))?\/?$/.exec(window.location.pathname) : null;
+  const pathname = typeof window !== 'undefined' ? window.location?.pathname ?? '' : '';
+  const shortCatalog = /^\/c\/([^/]+)(?:\/([^/]+))?\/?$/.exec(pathname);
   const decodeCatalogSegment = (value: string | undefined) => { try { return value ? decodeURIComponent(value) : null; } catch { return ''; } };
-  const publicCatalog = Boolean(shortCatalog) || (typeof window !== 'undefined' && ['/catalogo', '/catalogo/'].includes(window.location?.pathname));
+  const publicCatalog = Boolean(shortCatalog) || ['/catalogo', '/catalogo/'].includes(pathname);
   const catalogParams = publicCatalog ? new URLSearchParams(window.location.search) : null;
   const [view, setView] = useState<View>(() => typeof window !== 'undefined' && window.location?.search?.includes('cadastro=1') ? 'auth' : 'hub');
   const [partnerInitialTab, setPartnerInitialTab] = useState<string | undefined>(undefined);
