@@ -32,22 +32,22 @@
 .single-panel-modal[data-panel-theme="white"] :is(input, select, button):focus-visible { outline-color: var(--panel-theme-accent); }
 .single-panel-modal[data-panel-theme="white"] .single-panel-form .otp-error-msg { color: var(--panel-theme-danger); }
 
-/* Operator PIN only: preserve the owner password and other single-panel dialogs. */
-.modal-content.single-panel-modal.operator-pin-modal{width:min(360px,calc(100% - 24px));padding:20px;border:1px solid var(--panel-theme-border,#30465a);border-radius:20px;backdrop-filter:blur(14px)}
-.operator-pin-modal .single-panel-header{margin-bottom:10px}
-.operator-pin-modal .single-panel-header h3{font-size:17px}
-.operator-pin-modal .single-panel-form{gap:10px}
-.operator-pin-modal .operator-pin-intro{display:grid;justify-items:center;gap:6px;text-align:center}
-.operator-pin-modal .operator-pin-intro svg{box-sizing:content-box;padding:10px;border-radius:50%;background:color-mix(in srgb,var(--panel-theme-accent,#3b9bed) 14%,transparent);color:var(--panel-theme-accent,#3b9bed)}
+/* Shared appearance for the owner and operator access cards. */
+.modal-content.single-panel-modal.access-card-modal{width:min(360px,calc(100% - 24px));padding:20px;border:1px solid var(--panel-theme-border,#30465a);border-radius:20px;backdrop-filter:blur(14px)}
+.access-card-modal .single-panel-header{margin-bottom:10px}
+.access-card-modal .single-panel-header h3{font-size:17px}
+.access-card-modal .single-panel-form{gap:10px}
+.access-card-modal .access-card-intro{display:grid;justify-items:center;gap:6px;text-align:center}
+.access-card-modal .access-card-intro svg{box-sizing:content-box;padding:10px;border-radius:50%;background:color-mix(in srgb,var(--panel-theme-accent,#3b9bed) 14%,transparent);color:var(--panel-theme-accent,#3b9bed)}
 .operator-pin-modal .single-panel-form .operator-pin-input{text-align:center;letter-spacing:.45em;font-size:22px;padding:8px 12px;min-height:44px}
 .operator-pin-modal .operator-pin-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .operator-pin-modal .operator-pin-keypad button{display:grid;place-items:center;min-height:44px;padding:4px;border:1px solid var(--panel-theme-border,#30465a);border-radius:10px;background:color-mix(in srgb,var(--panel-theme-accent,#3b9bed) 8%,transparent);color:var(--panel-theme-text,#edf5fc);font:inherit;font-size:21px;font-weight:600;cursor:pointer;touch-action:manipulation}
 .operator-pin-modal .operator-pin-keypad button span{font-size:12px}
 .operator-pin-modal .operator-pin-keypad button:active:not(:disabled){background:color-mix(in srgb,var(--panel-theme-accent,#3b9bed) 24%,transparent)}
-.operator-pin-modal .single-panel-confirm{background:#1673c9;color:#fff;min-height:44px}
-.operator-pin-modal .single-panel-confirm:hover:not(:disabled){background:#1265b4}
-.operator-pin-modal :is(input,select,button):focus-visible{outline-color:var(--panel-theme-accent,#3b9bed)}
-.operator-pin-modal .single-panel-secondary{min-height:36px;padding:5px 12px;font-size:13px}
-.operator-pin-modal .operator-pin-footer{display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px}
-.operator-pin-modal .operator-pin-footer svg{color:var(--panel-theme-accent,#3b9bed)}
-@media(max-height:700px){.modal-content.single-panel-modal.operator-pin-modal{padding:14px}.operator-pin-modal .single-panel-form{gap:7px}.operator-pin-modal .operator-pin-intro svg{display:none}}
+.access-card-modal .single-panel-confirm{background:#1673c9;color:#fff;min-height:44px}
+.access-card-modal .single-panel-confirm:hover:not(:disabled){background:#1265b4}
+.access-card-modal :is(input,select,button):focus-visible{outline-color:var(--panel-theme-accent,#3b9bed)}
+.access-card-modal .single-panel-secondary{min-height:36px;padding:5px 12px;font-size:13px}
+.access-card-modal .access-card-footer{display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px}
+.access-card-modal .access-card-footer svg{color:var(--panel-theme-accent,#3b9bed)}
+@media(max-height:700px){.modal-content.single-panel-modal.access-card-modal{padding:14px}.access-card-modal .single-panel-form{gap:7px}.access-card-modal .access-card-intro svg{display:none}}

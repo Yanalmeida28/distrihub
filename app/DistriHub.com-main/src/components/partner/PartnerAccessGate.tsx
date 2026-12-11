@@ -242,7 +242,7 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
   }
   const owner = mode === 'owner';
   return <div className="modal-backdrop" onClick={close}>
-    <div className={`modal-content single-panel-modal${owner ? '' : ' operator-pin-modal'}`} data-panel-theme={panelTheme} role="dialog" aria-modal="true"
+    <div className={`modal-content single-panel-modal access-card-modal${owner ? '' : ' operator-pin-modal'}`} data-panel-theme={panelTheme} role="dialog" aria-modal="true"
       aria-labelledby="operator-access-title" onClick={event => event.stopPropagation()}>
       <div className="single-panel-header"><h3 id="operator-access-title">
         {owner ? <Shield size={18} /> : <UserCheck size={18} />}{' '}
@@ -251,8 +251,13 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
       </div>
       <div className="single-panel-body">
         <form onSubmit={submit} className="single-panel-form">
+          <div className="access-card-intro">
+            {owner ? <Shield size={30} aria-hidden="true" /> : <Fingerprint size={30} aria-hidden="true" />}
+            <p>{!owner ? 'Selecione seu nome e digite o PIN.' : identity.salespersonId
+              ? 'Para liberar o acesso geral, entre com a conta do proprietário.'
+              : 'Informe a senha da Área do proprietário. Se ainda não cadastrou uma senha exclusiva em Configurações, use sua senha de login.'}</p>
+          </div>
           {!owner ? <>
-            <div className="operator-pin-intro"><Fingerprint size={30} aria-hidden="true" /><p>Selecione seu nome e digite o PIN.</p></div>
             <label>Colaborador<select aria-label="Colaborador" value={selected} disabled={busy || loading} onChange={event => setSelected(event.target.value)} required>
               <option value="">{loading ? 'Carregando…' : 'Selecione seu nome'}</option>
               {directory.map(row => <option key={row.id} value={row.id} disabled={!row.active}>{row.name} — {row.branch_name ?? 'Filial não definida'}{row.can_access_all_branches ? ' · Todas as filiais autorizadas' : ''}{!row.active ? ' · Inativo' : ''}</option>)}
@@ -270,16 +275,15 @@ export function PinAccessDialog({ mode, panelTheme, identity, user, onAuthorize,
             </div>}
             {directoryError && <p role="alert">{directoryError} <button type="button" className="single-panel-secondary" onClick={() => setRetry(value => value + 1)}>Tentar novamente</button></p>}
             {!loading && !directoryError && directory.length === 0 && <p role="status">Nenhum colaborador ativo disponível nesta conta. Verifique o cadastro na Área do proprietário.</p>}
-          </> : identity.salespersonId ? <p>Para liberar o acesso geral, entre com a conta do proprietário.</p> : <>
-            <p>Informe a senha da Área do proprietário para liberar todas as filiais. Se ainda não cadastrou uma senha exclusiva em Configurações, use sua senha de login.</p>
-            <label>Senha do proprietário<input aria-label="Senha do proprietário" type="password" autoComplete="current-password" value={password}
+          </> : !identity.salespersonId && (
+            <label><span><Lock size={14} aria-hidden="true" /> Senha do proprietário</span><input aria-label="Senha do proprietário" type="password" autoComplete="current-password" value={password}
               onChange={event => setPassword(event.target.value)} required disabled={busy} /></label>
-          </>}
+          )}
           {error && <p role="alert" className="otp-error-msg">{error}</p>}
           <button className="single-panel-confirm" disabled={busy || (!owner && (loading || Boolean(directoryError) || !directory.some(row => row.active)))}>
             {busy ? 'Conferindo…' : owner ? identity.salespersonId ? 'Entrar com a conta do proprietário' : 'Confirmar proprietário' : 'Entrar na minha filial'}
           </button>
-          {!owner && <p className="operator-pin-footer"><Shield size={14} aria-hidden="true" /> Acesso protegido</p>}
+          <p className="access-card-footer"><Shield size={14} aria-hidden="true" /> Acesso protegido</p>
           {onClose && <button type="button" className="single-panel-secondary" disabled={busy} onClick={close}>Cancelar</button>}
           {!onClose && <button type="button" className="single-panel-secondary" disabled={busy} onClick={() => void exitAccount()}>Sair da conta</button>}
         </form>
