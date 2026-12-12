@@ -115,7 +115,7 @@ export const helpGuides: HelpGuide[] = [
   'Para baixar o orçamento, use Baixar orçamento em PDF. Para compartilhar, selecione Enviar orçamento em PDF e depois toque em Compartilhar PDF agora na linha do pedido.',
   'Use Resgatar para PDV quando precisar continuar o atendimento no carrinho. Finalize depois de conferir os dados e o pagamento.',
   'Para solicitações da loja online, abra Pedidos do catálogo, quando disponível. Confirme o pedido com o cliente e registre a venda no PDV para cobrar e baixar o estoque.',
- ],note:'Pedidos e pré-vendas ficam em aberto até a conclusão da venda.'},
+ ],note:'Salvar uma pré-venda do PDV reserva os itens com controle de estoque da filial. Editar as quantidades ajusta a reserva, excluir o pedido devolve as unidades ao saldo disponível e concluir a venda consome a reserva.'},
  {id:'historico',title:'Conferir vendas no Histórico',summary:'Encontre uma venda e confira seus detalhes.',feature:'historico',module:'historico',steps:['Abra Histórico → Vendas e confira a filial selecionada.','Ajuste o período e use a busca para localizar a venda.','Em Itens, clique em Visualizar produtos. Confira também o valor, o pagamento e a situação na linha da venda.','Cancelamentos ou devoluções dependem das opções disponíveis e da autorização exigida pelo app.']},
  {id:'os',title:'Registrar e acompanhar uma ordem de serviço',summary:'Abra uma OS e encontre atendimentos pelo número, cliente ou equipamento.',feature:'os',module:'os',steps:[
   'Selecione a filial, abra Ordens de Serviço e toque em Nova OS.',

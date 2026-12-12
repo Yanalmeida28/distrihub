@@ -1350,7 +1350,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
           )}
           {orderSaved && !completed && (
             <div className="sent-message" role="status">
-              <Check size={15} /> Pedido salvo em Pedidos em aberto, sem baixa de estoque.
+              <Check size={15} /> Pedido salvo em Pedidos em aberto. Os itens com controle de estoque ficam reservados.
             </div>
           )}
           {checkoutError && <p className="otp-error-msg" role="alert">{checkoutError}</p>}

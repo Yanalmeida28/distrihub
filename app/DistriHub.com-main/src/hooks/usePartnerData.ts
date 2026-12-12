@@ -2400,8 +2400,9 @@ read('sales', (signal) => fetchAllPages((from, to) => client
             invoice.sale_id !== id,
         ),
       }));
+      if (isSupabaseConfigured && supabase && sale.branch_id) await syncConfirmedSale(sale.branch_id);
     },
-    [data.sales, requireIdentity],
+    [data.sales, requireIdentity, syncConfirmedSale],
   );
 
   const replenishStock = useCallback(
