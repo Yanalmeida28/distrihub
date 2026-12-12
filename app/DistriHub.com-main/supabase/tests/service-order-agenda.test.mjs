@@ -19,7 +19,7 @@ test('the OS agenda isolates branches, preserves recurring visits and creates on
       $$;
       CREATE TABLE partner_branches (id uuid PRIMARY KEY);
       CREATE TABLE partner_customers (id uuid PRIMARY KEY, user_id uuid, branch_id uuid, name text);
-      CREATE TABLE partner_salespeople (id uuid PRIMARY KEY, user_id uuid, branch_id uuid, name text, is_active boolean, can_access_all_branches boolean);
+      CREATE TABLE partner_salespeople (id uuid PRIMARY KEY, user_id uuid, branch_id uuid, name text, active boolean, can_access_all_branches boolean);
       CREATE TABLE store_settings_v2 (user_id uuid, personalization jsonb);
       CREATE TABLE service_orders (id uuid PRIMARY KEY, payload jsonb);
       CREATE FUNCTION partner_operations_private.authorize_branch(branch_id uuid, feature text) RETURNS uuid LANGUAGE plpgsql AS $$
@@ -43,6 +43,7 @@ test('the OS agenda isolates branches, preserves recurring visits and creates on
       INSERT INTO store_settings_v2 VALUES ('${company}', '{"business_time_zone":"America/Manaus"}');
     `);
     await db.exec(await readFile(new URL('../migrations/20261207202000_service_order_agenda.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../migrations/20261212045317_fix_service_agenda_active_column.sql', import.meta.url), 'utf8'));
     const setActor = id => db.query("SELECT set_config('test.actor', $1, false)", [id]);
     const rpc = async (action, input = {}, branchId = branch) =>
       (await db.query('SELECT service_order_agenda($1, $2, $3) AS value', [branchId, action, JSON.stringify(input)])).rows[0].value;
