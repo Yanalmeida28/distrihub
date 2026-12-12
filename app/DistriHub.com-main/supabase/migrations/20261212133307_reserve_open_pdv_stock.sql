@@ -1,4 +1,6 @@
 BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
 
 LOCK TABLE public.partner_sales IN SHARE ROW EXCLUSIVE MODE;
 

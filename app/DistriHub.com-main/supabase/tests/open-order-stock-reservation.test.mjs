@@ -33,7 +33,7 @@ test('open PDV orders reserve available stock and finalization or deletion settl
     await save(legacy, 3);
     assert.equal(await stock(), 2);
 
-    await db.exec(await readFile(new URL('../migrations/20261212132440_reserve_open_pdv_stock.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../migrations/20261212133307_reserve_open_pdv_stock.sql', import.meta.url), 'utf8'));
     assert.equal(await stock(), 0);
     await assert.rejects(save(legacy, 3, 'concluida'), /Estoque insuficiente/i);
     assert.equal(await stock(), 0);
