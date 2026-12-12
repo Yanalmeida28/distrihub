@@ -151,6 +151,8 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       <style>{`
         .settings-category-menu { display: none; }
         @media (max-width: 767px) {
+          .settings-module > [data-settings-section="security"] > .security-card { margin-block-end: 12px; }
+
           .settings-module .settings-category-menu { display: grid; gap: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }
           .settings-module .settings-category-menu button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 76px; padding: 8px 3px; border: 1px solid var(--panel-theme-border,#30465a); border-radius: 12px; color: var(--panel-theme-text,inherit); background: var(--panel-theme-card,transparent); font-size: 12px; }
           .settings-module .settings-category-menu svg { color: var(--panel-theme-accent,#3b9bed); }
