@@ -721,6 +721,16 @@ function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsSer
         />
       </div>
       <style>{`
+@media (min-width: 768px) and (hover: hover) {
+.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="default"], :not([data-panel-theme])) .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover,
+.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="default"], :not([data-panel-theme])) .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover > td { background: #254967 !important; color: #e8f1fb !important; }
+.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="default"], :not([data-panel-theme])) .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover .product-identity-text strong { color: #e8f1fb !important; }
+.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="default"], :not([data-panel-theme])) .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover .product-identity-text small:not(.tag-service) { color: #c6d9ea !important; }
+.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="default"], :not([data-panel-theme])) .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover .rma-status-badge.stock-ok { background: #16423e !important; color: #6ee7b7 !important; border-color: #398477 !important; }
+.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="default"], :not([data-panel-theme])) .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover .rma-status-badge.stock-low { background: #483a22 !important; color: #fcd34d !important; border-color: #967637 !important; }
+.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="default"], :not([data-panel-theme])) .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover .rma-status-badge.stock-empty { background: #482938 !important; color: #fda4af !important; border-color: #a45b70 !important; }
+}
+
 .customer-mobile-avatar { display:none; }
 @media (width < 768px) {
 .product-list-table .empty-product-sku, .customer-list-table td[data-empty="true"], .customer-list-table .customer-desktop-photo, .profile-desktop-name { display:none !important; }
