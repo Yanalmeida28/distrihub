@@ -72,3 +72,18 @@
   border-color: var(--dh-blue);
   color: var(--dh-on-primary);
 }
+
+/* Keep stock status legible when hovering a desktop product row. */
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .partner-panel[data-panel-theme="blue-glass"] .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover {
+    background: #254967 !important;
+    color: #e8f1fb !important;
+  }
+  .partner-panel[data-panel-theme="blue-glass"] .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover > td {
+    background: #254967 !important;
+    color: #e8f1fb !important;
+  }
+  .partner-panel[data-panel-theme="blue-glass"] .product-list-table[aria-label="Produtos cadastrados"] tbody tr:hover .product-identity-text strong {
+    color: #e8f1fb !important;
+  }
+}
