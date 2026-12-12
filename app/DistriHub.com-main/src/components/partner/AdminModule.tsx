@@ -353,10 +353,12 @@ function AdminModuleInner({
           .admin-module-layout .admin-top-navigation[data-mobile-open="false"] .admin-top-sections,
           .admin-module-layout .admin-top-navigation[data-mobile-open="false"] .admin-top-items { display:none; }
           .admin-module-layout .admin-top-sections { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:6px; }
-          .admin-module-layout .admin-sidebar-section-header { min-width:0; padding:7px 3px; min-height:48px; border-radius:8px; }
-          .admin-module-layout .admin-sidebar-section-title { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:11px; line-height:1.2; text-align:center; white-space:normal; overflow-wrap:anywhere; }
+          .admin-module-layout .admin-sidebar-section-header { display:flex; align-items:center; justify-content:center; min-width:0; width:100%; box-sizing:border-box; padding:6px 3px; min-height:58px; border-radius:8px; }
+          .admin-module-layout .admin-sidebar-section-header:last-child:nth-child(3n + 1) { grid-column:2; }
+          .admin-module-layout .admin-sidebar-section-title { display:grid; grid-template-rows:16px minmax(2.4em,auto); justify-items:center; align-items:start; width:100%; gap:4px; font-size:11px; line-height:1.2; text-align:center; white-space:normal; overflow-wrap:anywhere; }
+          .admin-module-layout .admin-sidebar-section-title > svg { justify-self:center; }
           .admin-module-layout .admin-top-items { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; padding-top:7px; margin-top:7px; }
-          .admin-module-layout .admin-sidebar-item { min-width:0; min-height:44px; padding:6px; font-size:12px; line-height:1.25; white-space:normal; overflow-wrap:anywhere; text-align:center; border-radius:7px; }
+          .admin-module-layout .admin-sidebar-item { display:flex; align-items:center; justify-content:center; width:100%; box-sizing:border-box; min-width:0; min-height:44px; padding:6px; font-size:12px; line-height:1.25; white-space:normal; overflow-wrap:anywhere; text-align:center; border-radius:7px; }
           .admin-module-layout > .module-header { margin-bottom:12px; padding-bottom:10px; }
           .admin-module-layout > .admin-context-note { font-size:12px; line-height:1.35; margin:4px 0 10px; }
         }
