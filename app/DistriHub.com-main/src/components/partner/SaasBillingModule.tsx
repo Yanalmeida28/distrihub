@@ -106,7 +106,7 @@ export function SaasBillingModule({ companyId, saas, isActive = true }: { compan
       <div className="subscription-actions">
         {subscription.billing_mode === 'paid' && subscription.status !== 'suspended' && !subscription.provider_cancel_pending &&
           <button className="module-submit-btn" disabled={busy} onClick={() => { setMessage(null); setCheckoutReview(true); }}>{busy ? 'Aguarde...' : subscription.provider_status === 'authorized' ? 'Consultar pagamento no Mercado Pago' : 'Assinar com Mercado Pago'}</button>}
-        {subscription.auto_renew && <button className="rma-advance-btn" disabled={busy} onClick={() => setCancelConfirm(true)}>Cancelar renovação</button>}
+        {subscription.auto_renew && <button type="button" className="module-submit-btn" style={{ background: 'transparent', color: 'inherit', border: '1px solid currentColor' }} disabled={busy} onClick={() => setCancelConfirm(true)}>Cancelar assinatura</button>}
         <button className="rma-advance-btn" disabled={busy || loading} onClick={() => void refresh()}>Atualizar assinatura</button>
       </div>
       <dialog ref={checkoutDialog} className="saas-checkout-dialog" aria-labelledby="saas-checkout-title"
