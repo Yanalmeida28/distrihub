@@ -423,6 +423,7 @@ export function HubHome({ onAccessPanel, onAccessSuperAdmin, superAdminActive }:
             </nav>
             <nav aria-label="Atendimento">
               <strong>Atendimento</strong>
+              <a href="mailto:contato@distrihub.com.br">contato@distrihub.com.br</a>
               <button type="button" onClick={openPanel}>Acessar minha conta</button>
             </nav>
             <div>
