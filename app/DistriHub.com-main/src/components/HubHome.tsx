@@ -106,6 +106,19 @@ export function HubHome({ onAccessPanel, onAccessSuperAdmin, superAdminActive }:
     <main className="hub-home">
       <style>{`
         html { scroll-behavior: smooth; }
+        .hub-footer .dh-legal-footer { display: block; text-align: left; }
+        .dh-footer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding-block: 12px 24px; }
+        .dh-footer-grid > * { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+        .dh-footer-grid p { margin: 0; }
+        .dh-footer-grid a, .dh-footer-grid button { color: inherit; overflow-wrap: anywhere; }
+        .dh-footer-grid nav a, .dh-footer-grid nav button { min-height: 44px; display: inline-flex; align-items: center; text-align: left; }
+        .dh-footer-grid nav button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+        .dh-footer-grid a:focus-visible, .dh-footer-grid button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+        .dh-footer-copyright { border-top: 1px solid currentColor; padding-top: 16px; text-align: center; }
+        @media (max-width: 767px) {
+          .dh-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
+          .dh-footer-grid > :first-child, .dh-footer-grid > :last-child { grid-column: 1 / -1; }
+        }
 
         .dh-reveal {
           opacity: 0;
@@ -392,8 +405,33 @@ export function HubHome({ onAccessPanel, onAccessSuperAdmin, superAdminActive }:
       </section>
 
       <footer className="hub-footer">
-        <div className="page-container hub-footer-inner">
-          <p>&copy; {new Date().getFullYear()} DistriHub — Plataforma de Gestão ERP, Vendas e Distribuição B2B</p>
+        <div className="page-container hub-footer-inner dh-legal-footer">
+          <div className="dh-footer-grid">
+            <div>
+              <a className="brand-logo" href="#inicio" aria-label="DistriHub início">
+                <span className="brand-mark"><span /> <span /></span>
+                <span>Distri<span>Hub</span></span>
+              </a>
+              <p>Plataforma de Gestão ERP, Vendas e Distribuição B2B.</p>
+            </div>
+            <nav aria-label="Plataforma">
+              <strong>Plataforma</strong>
+              <a href="#solucoes">Soluções</a>
+              <a href="#modulos">Funcionalidades</a>
+              <a href="#migracao">Migração</a>
+              <a href="#planos">Planos e preços</a>
+            </nav>
+            <nav aria-label="Atendimento">
+              <strong>Atendimento</strong>
+              <button type="button" onClick={openPanel}>Acessar minha conta</button>
+            </nav>
+            <div>
+              <strong>Legal e privacidade</strong>
+              <a href="mailto:privacidade@distrihub.com.br">privacidade@distrihub.com.br</a>
+              <p>Canal de atendimento para assuntos de privacidade e proteção de dados.</p>
+            </div>
+          </div>
+          <p className="dh-footer-copyright">&copy; {new Date().getFullYear()} DistriHub. Todos os direitos reservados.</p>
         </div>
       </footer>
     </main>
