@@ -31,3 +31,24 @@ test('public stock output excludes internal stock and wholesale price',()=>{
  const output=publicAvailability(product);assert.deepEqual(output,{name:'Produto',availability:'available',retailPrice:19.99});
  assert.equal(publicAvailability({...product,stockControlled:false}).availability,'confirm_with_seller');
 });
+
+const {runAuthorizedAssistant}=await load('distrihubAiService');
+test('authorization and quota precede provider invocation',async()=>{
+ const calls=[];
+ const result=await runAuthorizedAssistant('teste',{
+ authorize:async()=>{calls.push('auth');return {companyId:'c',branchId:'b',actorId:'a'}},
+ reserve:async()=>{calls.push('reserve');return 'r'},
+ provider:async()=>{calls.push('provider');return {text:'ok',inputTokens:2,outputTokens:1}},
+ complete:async()=>{calls.push('complete')},
+ uncertain:async()=>{calls.push('uncertain')}
+ });
+ assert.deepEqual(calls,['auth','reserve','provider','complete']);assert.deepEqual(result,{text:'ok'});
+});
+test('provider is not called if authorization or reservation fails',async()=>{
+ for(const stage of ['authorize','reserve']){
+ let called=false;
+ const deps={authorize:async()=>({companyId:'c',branchId:'b',actorId:'a'}),reserve:async()=>'r',provider:async()=>{called=true},complete:async()=>{},uncertain:async()=>{}};
+ deps[stage]=async()=>{throw new Error('blocked')};
+ await assert.rejects(runAuthorizedAssistant('teste',deps),/blocked/);assert.equal(called,false);
+ }
+});
