@@ -134,3 +134,38 @@ export async function printProductLabel(product: LabelProduct, size: ProductLabe
     window.setTimeout(()=>URL.revokeObjectURL(url),15*60*1000);
   } catch (cause) { popup.close(); throw cause; }
 }
+
+export async function printProductLabelDirect(product: LabelProduct, size: ProductLabelSize, qrUrl: string) {
+  validateProductLabelSize(size);
+  const { isMacComputer, printerPreferences, sendProductLabelImage } = await import('./directPrint');
+  const preferences = printerPreferences();
+  if (!preferences || isMacComputer()) {
+    throw new Error('Configure a impressora térmica do Conector em Configurações → Impressão.');
+  }
+  if (size.width > Number(preferences.width)) throw new Error('A etiqueta é mais larga que o papel configurado na térmica.');
+  const { default: html2canvas } = await import('html2canvas');
+  const frame = document.createElement('iframe');
+  frame.title = 'Preparando etiqueta para impressão direta';
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${size.width}mm;height:${size.height}mm;border:0;pointer-events:none`;
+  document.body.append(frame);
+  try {
+    const doc = frame.contentDocument;
+    if (!doc) throw new Error('Não foi possível preparar a etiqueta.');
+    productLabelDocument(product, size, qrUrl, doc);
+    await Promise.all(Array.from(doc.images, image => image.decode()));
+    await doc.fonts.ready;
+    const bounds = doc.body.getBoundingClientRect();
+    const pixelWidth = Math.round(size.width * 203 / 25.4);
+    const pixelHeight = Math.round(size.height * 203 / 25.4);
+    const canvas = document.createElement('canvas');
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+    await html2canvas(doc.body, { canvas, backgroundColor: '#fff', scale: pixelWidth / bounds.width, width: bounds.width, height: bounds.height, logging: false });
+    const png = canvas.toDataURL('image/png').split(',')[1];
+    if (!png || png.length > 8000000) throw new Error('Não foi possível preparar a imagem da etiqueta.');
+    await sendProductLabelImage({ png, pixelWidth, pixelHeight }, { width: size.width, height: size.height, marginMm: size.marginMm ?? 3 }, preferences);
+  } finally {
+    frame.remove();
+  }
+}

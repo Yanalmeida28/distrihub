@@ -11,7 +11,8 @@ Evita reduzir o texto quando basta aproveitar as margens brancas do cupom e desa
 
 O conector inicia com o Windows. Para abrir novamente, use Conector DistriHub na pasta Inicializar do Windows (Win+R, shell:startup).
 Se o navegador pedir acesso a rede local, permita para distrihub.com.br.
-O modo Personalizado direto imprime a imagem do cupom com logo, fonte e disposicao da personalizacao salva, sem janela do navegador. O modo Texto simples continua disponivel sem logo ou formatacao. Corte automatico e area fisica imprimivel dependem do driver. Cupons longos sao divididos em paginas. Etiquetas usam a impressao normal do navegador.
+O modo Personalizado direto imprime a imagem do cupom com logo, fonte e disposicao da personalizacao salva, sem janela do navegador. O modo Texto simples continua disponivel sem logo ou formatacao. Corte automatico e area fisica imprimivel dependem do driver. Cupons longos sao divididos em paginas.
+Para etiquetas, abra Imprimir etiqueta no cadastro do produto, configure largura, altura e margem e escolha Imprimir direto na termica. O conector solicita uma unica pagina nas medidas da etiqueta, sem a folga dos cupons. Configure o mesmo papel no driver. Se o driver nao aceitar as medidas, ajuste o papel ou use Abrir PDF para imprimir. Gap, marca preta, avanco e posicao do corte sao configurados na impressora ou no driver.
 Para atualizar uma instalacao anterior, extraia este pacote e execute Instalar.cmd novamente. O instalador encerra somente o conector instalado neste caminho e inicia a nova versao. Faca um novo teste grafico antes de salvar a impressora. O app bloqueia imagens em conectores antigos.
 O envio a fila do Windows nao confirma que o papel saiu. Em caso de erro ou falta de confirmacao, confira a impressora antes de reenviar.
 Para voltar a impressao normal, clique em Usar impressao pelo navegador no app.

@@ -241,3 +241,23 @@ test('thermal image receipts darken gray strokes and keep white paper margins', 
     }
   }
 });
+test('direct labels send exact media dimensions only to compatible configured printers', async () => {
+  const jobs = [];
+  let capabilities = ['receipt-png-v1'];
+  const api = harness(async (_url, options) => {
+    if (options.method === 'GET') return { ok:true, json:async()=>({version:2,capabilities,printers:['Térmica']}) };
+    jobs.push(JSON.parse(options.body));
+    return { ok:true, json:async()=>({status:'queued'}) };
+  });
+  const image = { png:'aGVsbG8=', pixelWidth:340, pixelHeight:232 };
+  const dimensions = { width:42.5, height:29, marginMm:3 };
+  const preferences = { name:'Térmica', width:'58', mode:'personalized' };
+  await assert.rejects(api.sendProductLabelImage(image, dimensions, preferences), /Atualize o Conector/);
+  capabilities = ['receipt-png-v1','label-png-v1'];
+  await assert.rejects(api.sendProductLabelImage(image, {...dimensions,width:60}, preferences), /mais larga/);
+  await assert.rejects(api.sendProductLabelImage(image, dimensions, {...preferences,name:'Outra'}), /não foi encontrada/);
+  assert.equal(jobs.length,0);
+  await api.sendProductLabelImage(image, dimensions, preferences);
+  assert.deepEqual(jobs,[{id:'job-id',printer:'Térmica',width:58,format:'label-png-v1',
+    labelWidthMm:42.5,labelHeightMm:29,marginMm:3,...image}]);
+});

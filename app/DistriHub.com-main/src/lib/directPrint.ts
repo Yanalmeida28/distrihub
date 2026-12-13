@@ -26,8 +26,8 @@ async function request(path: string, body?: unknown) {
     if (!response.ok) throw new Error(result.error ?? 'O conector recusou a impressão.');
     return result;
   } catch (error) {
-    if (error instanceof TypeError) throw new Error(body ? 'A confirmação da impressão não chegou. Confira a impressora antes de reimprimir para evitar dois cupons. Verifique também se o Conector DistriHub está aberto e se o navegador permite acesso à rede local.' : 'Abra o Conector DistriHub no Windows e permita o acesso à rede local se o navegador solicitar.');
-    if (error instanceof Error && error.name === 'AbortError') throw new Error(body ? 'A confirmação da impressão não chegou. Confira a impressora antes de reimprimir para evitar dois cupons.' : 'O conector não respondeu. Abra o Conector DistriHub no Windows.');
+    if (error instanceof TypeError) throw new Error(body ? 'A confirmação da impressão não chegou. Confira a impressora antes de reimprimir. Verifique também se o Conector DistriHub está aberto e se o navegador permite acesso à rede local.' : 'Abra o Conector DistriHub no Windows e permita o acesso à rede local se o navegador solicitar.');
+    if (error instanceof Error && error.name === 'AbortError') throw new Error(body ? 'A confirmação da impressão não chegou. Confira a impressora antes de reimprimir.' : 'O conector não respondeu. Abra o Conector DistriHub no Windows.');
     throw error;
   } finally { clearTimeout(timer); }
 }
@@ -71,4 +71,25 @@ export function sendReceiptImage(image: { png: string; pixelWidth: number; pixel
   }).finally(() => pendingReceipts.delete(key));
   pendingReceipts.set(key, job);
   return job;
+}
+
+export async function sendProductLabelImage(
+  image: { png: string; pixelWidth: number; pixelHeight: number },
+  dimensions: { width: number; height: number; marginMm: number },
+  preferences: PrinterPreferences,
+): Promise<void> {
+  if (dimensions.width > Number(preferences.width)) throw new Error('A etiqueta é mais larga que o papel configurado na térmica.');
+  const connector = await request('/printers');
+  if (!Array.isArray(connector.capabilities) || !connector.capabilities.includes('label-png-v1')) {
+    throw new Error('Atualize o Conector DistriHub em Configurações → Impressão para imprimir etiquetas diretamente.');
+  }
+  if (!Array.isArray(connector.printers) || !connector.printers.includes(preferences.name)) {
+    throw new Error('A impressora configurada não foi encontrada. Confira Configurações → Impressão.');
+  }
+  const result = await request('/print', {
+    id: crypto.randomUUID(), printer: preferences.name, width: Number(preferences.width),
+    format: 'label-png-v1', labelWidthMm: dimensions.width, labelHeightMm: dimensions.height,
+    marginMm: dimensions.marginMm, ...image,
+  });
+  if (result.status !== 'queued') throw new Error('A impressão não foi confirmada. Confira a impressora antes de reimprimir.');
 }

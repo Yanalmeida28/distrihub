@@ -8,15 +8,33 @@ import Renderer,{act} from 'react-test-renderer';
 import ts from '../../node_modules/typescript/lib/typescript.js';
 const require=createRequire(import.meta.url),source=await readFile(new URL('../../src/components/partner/ProductLabelModal.tsx',import.meta.url),'utf8');
 function harness(){
- const calls=[],exports={};
+ const calls=[],directCalls=[],exports={};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020}}).outputText,{
   exports,Error,require:name=>{
-   if(name.endsWith('/productLabelPrint'))return {validateProductLabelSize(){},productLabelQr:async()=>'qr',productLabelDocument:()=>({documentElement:{outerHTML:'<html></html>'}}),printProductLabel:async(...args)=>calls.push(args)};
+   if(name.endsWith('/productLabelPrint'))return {validateProductLabelSize(){},productLabelQr:async()=>'qr',productLabelDocument:()=>({documentElement:{outerHTML:'<html></html>'}}),printProductLabel:async(...args)=>calls.push(args),printProductLabelDirect:async(...args)=>directCalls.push(args)};
    if(name.endsWith('/productBarcodes'))return {generateInternalBarcode:()=> '200000500006',productBarcodeValue:p=>p.barcode||p.sku||'',productBarcodeSvg:async code=>{if(!code)throw Error('Informe um código');return 'bars';}};
    return require(name);
   },
- });return {...exports,calls};
+ });return {...exports,calls,directCalls};
 }
+test('direct printing uses the custom dimensions without opening the PDF', async () => {
+ const h=harness(); let r;
+ await act(async()=>{r=Renderer.create(React.createElement(h.ProductLabelModal,{product:{id:'p',name:'Product',sku:'sku'},onClose(){}}));});
+ try {
+  await act(async()=>r.root.findAllByType('button').find(b=>b.children.includes('Personalizada')).props.onClick());
+  const dimensions = r.root.findAllByType('input').filter(input=>input.props.type==='number' && input.props.max==='150');
+  await act(async()=>{
+    dimensions[0].props.onChange({target:{value:'42.5'}});
+    dimensions[1].props.onChange({target:{value:'29'}});
+  });
+  await act(async()=>r.root.findAllByType('button').find(b=>b.children.includes('Imprimir direto na térmica')).props.onClick());
+  assert.equal(h.calls.length,0);
+  assert.equal(h.directCalls.length,1);
+  assert.equal(h.directCalls[0][1].width,42.5);
+  assert.equal(h.directCalls[0][1].height,29);
+  assert.ok(r.root.findAllByProps({role:'status'}).some(node=>node.children.includes('Etiqueta enviada à fila da térmica.')));
+ } finally { await act(async()=>r.unmount()); }
+});
 test('generated barcode waits for confirmed persistence, blocks duplicate saves and prints the saved product code',async()=>{
  const h=harness(),saved=[];let finish,r,closed=false;
  const product={id:'p',name:'Product',branch_id:'b',sku:null,barcode:null,sale_price:10};

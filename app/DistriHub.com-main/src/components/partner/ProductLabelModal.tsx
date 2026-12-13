@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { QrCode, X } from 'lucide-react';
 import type { PartnerProduct } from '../../types';
-import { printProductLabel, productLabelDocument, productLabelQr, validateProductLabelSize } from '../../lib/productLabelPrint';
+import { printProductLabel, printProductLabelDirect, productLabelDocument, productLabelQr, validateProductLabelSize } from '../../lib/productLabelPrint';
 import { generateInternalBarcode, productBarcodeSvg, productBarcodeValue } from '../../lib/productBarcodes';
 
 export function ProductLabelModal({ product, products = [], onSaveBarcode, onClose }: { product: PartnerProduct | undefined; products?: PartnerProduct[]; onSaveBarcode?: (code: string) => Promise<void>; onClose: () => void }) {
@@ -19,6 +19,7 @@ export function ProductLabelModal({ product, products = [], onSaveBarcode, onClo
   const [qrUrl,setQrUrl] = useState('');
   const [error,setError] = useState('');
   const [printing,setPrinting] = useState(false);
+  const [notice,setNotice] = useState('');
   const lock = useRef(false);
   useEffect(()=>{
     let active=true;
@@ -42,10 +43,14 @@ export function ProductLabelModal({ product, products = [], onSaveBarcode, onClo
   function orient(portrait: boolean) {
     if (portrait !== vertical) {setWidth(height);setHeight(width);}
   }
-  async function print() {
+  async function print(direct = false) {
     if(lock.current || codeLock.current || !product || !qrUrl || preview.error) return;
-    lock.current=true;setPrinting(true);setError('');
-    try {await printProductLabel(effectiveProduct ?? product,{width:Number(width),height:Number(height),showPrice,codeType,marginMm:Number(marginMm)},qrUrl);}
+    lock.current=true;setPrinting(true);setError('');setNotice('');
+    try {
+      const render = direct ? printProductLabelDirect : printProductLabel;
+      await render(effectiveProduct ?? product,{width:Number(width),height:Number(height),showPrice,codeType,marginMm:Number(marginMm)},qrUrl);
+      if (direct) setNotice('Etiqueta enviada à fila da térmica.');
+    }
     catch(cause){setError(cause instanceof Error ? cause.message : 'Não foi possível imprimir a etiqueta.');}
     finally{lock.current=false;setPrinting(false);}
   }
@@ -63,6 +68,8 @@ export function ProductLabelModal({ product, products = [], onSaveBarcode, onClo
     finally {codeLock.current=false;setSavingCode(false);}
   }
   function close() {if (!savingCode && !printing) onClose();}
+  const printDisabled = printing || savingCode || !qrUrl || Boolean(preview.error) ||
+    (codeType === 'barcode' && codeDraft.trim() !== productBarcodeValue(effectiveProduct ?? product));
   return <div className="modal-backdrop" onClick={close}>
     <div className="modal-content thermal-label-modal" role="dialog" aria-modal="true" aria-labelledby="product-label-title" onClick={event=>event.stopPropagation()}>
       <div className="modal-header"><h3 id="product-label-title">Imprimir etiqueta</h3><button type="button" aria-label="Fechar etiqueta" disabled={savingCode || printing} onClick={close}><X size={18}/></button></div>
@@ -97,13 +104,17 @@ export function ProductLabelModal({ product, products = [], onSaveBarcode, onClo
       </label>
       <label>Margem de segurança (mm)<input aria-label="Margem de segurança da etiqueta" type="number" min="2" max="6" step="0.5" value={marginMm} disabled={printing} onChange={event=>setMarginMm(event.target.value)}/></label>
       <small>A margem afasta o conteúdo das quatro bordas. Se o código não couber com essa margem, use uma etiqueta maior.</small>
-      <p>A etiqueta abre em PDF de uma página, sem data, endereço ou numeração do navegador. No PDF, use o botão de imprimir, selecione o mesmo tamanho de papel e escala de 100% ou Tamanho real.</p>
+      <p>Para imprimir direto, use a térmica configurada em Configurações → Impressão e o Conector atualizado no Windows. O tipo de mídia e a posição do corte ficam no driver. No PDF, selecione o tamanho da etiqueta e use escala de 100% ou Tamanho real.</p>
       {preview.html && <div style={{overflowX:'auto',padding:'4px 2px',marginBottom:16}}>
         <iframe title="Prévia da etiqueta do produto" srcDoc={preview.html} style={{display:'block',width:`${width}mm`,height:`${height}mm`,boxSizing:'content-box',maxWidth:'none',border:'1px solid #ccc',background:'#fff',margin:'0 auto'}}/>
       </div>}
       {!qrUrl && !error && <p role="status">Gerando código do produto…</p>}
+      {notice && <p role="status">{notice}</p>}
       {(error || preview.error) && <p role="alert" className="form-error-msg">{error || preview.error}</p>}
-      <button type="button" className="module-submit-btn" disabled={printing || savingCode || !qrUrl || Boolean(preview.error) || (codeType==='barcode' && codeDraft.trim()!==productBarcodeValue(effectiveProduct ?? product))} onClick={()=>void print()}><QrCode size={16}/> {printing?'Preparando PDF…':'Abrir PDF para imprimir'}</button>
+      <div className="otp-actions">
+        <button type="button" className="rma-advance-btn" disabled={printDisabled} onClick={()=>void print(true)}>Imprimir direto na térmica</button>
+        <button type="button" className="module-submit-btn" disabled={printDisabled} onClick={()=>void print()}><QrCode size={16}/> Abrir PDF para imprimir</button>
+      </div>
     </div>
   </div>;
 }
