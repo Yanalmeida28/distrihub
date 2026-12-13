@@ -14,6 +14,19 @@ const sections = [
 
 export function DistriHubAiModule() {
   const [selected, setSelected] = useState<(typeof sections)[number]['id']>('assistant');
+  const [question, setQuestion] = useState('');
+  const [history, setHistory] = useState<{question:string; answer:string}[]>([]);
+  function simulate() {
+    const value = question.trim();
+    if (!value || value.length > 2000) return;
+    const answer = /estoque|produto|preço|preco/i.test(value)
+      ? 'Simulação: a consulta real dependerá da autorização do servidor e da filial selecionada. Nenhum estoque foi consultado.'
+      : /orçamento|orcamento/i.test(value)
+      ? 'Simulação: o orçamento será calculado pelo ERP e exigirá aprovação. Nenhuma venda foi registrada.'
+      : 'Simulação: solicitação recebida. O serviço OpenAI ainda não está conectado.';
+    setHistory(previous => [...previous.slice(-19), {question:value,answer}]);
+    setQuestion('');
+  }
   const section = sections.find(item => item.id === selected) ?? sections[0];
   return <section className="module-card distrihub-ai" aria-label="DistriHub IA">
     <style>{`
@@ -25,7 +38,7 @@ export function DistriHubAiModule() {
     `}</style>
     <h2>DistriHub IA</h2>
     <p>Central de inteligência e automação empresarial</p>
-    <p role="status">Ambiente em preparação — API não conectada. Nenhum dado é enviado à OpenAI.</p>
+    <p role="status">Modo demonstração local — respostas simuladas. Nenhum dado é enviado à OpenAI.</p>
     <nav className="ai-grid" aria-label="Recursos de inteligência artificial">
       {sections.map(({id,label,icon:Icon}) => <button type="button" key={id} className="ai-tile" aria-pressed={selected===id} onClick={()=>setSelected(id)}><Icon size={24} aria-hidden="true"/><span>{label}</span></button>)}
     </nav>
@@ -33,8 +46,13 @@ export function DistriHubAiModule() {
       <h3>{section.label}</h3><p>{section.description}</p>
       {selected==='integrations' && <p>Estoque, PDV, financeiro, CRM, ordens de serviço, catálogo, WhatsApp e Telegram: integração pendente.</p>}
       {selected==='settings' && <p>Fornecedor previsto: OpenAI. A chave será configurada exclusivamente no servidor.</p>}
-      {selected==='history' && <p>Nenhuma consulta executada nesta versão.</p>}
-      <p>Recurso indisponível até a configuração e validação do serviço seguro de IA.</p>
+      {selected==='history' && <><p>Histórico local de demonstração (não persistido).</p>{history.map((entry,index)=><article key={index}><strong>{entry.question}</strong><p>{entry.answer}</p></article>)}<button type="button" onClick={()=>setHistory([])}>Limpar histórico</button></>}
+      {selected==='assistant' ? <form onSubmit={event=>{event.preventDefault();simulate();}}>
+        <label htmlFor="ai-demo-question">Pergunta de demonstração (não informe dados pessoais)</label>
+        <textarea id="ai-demo-question" value={question} maxLength={2000} onChange={event=>setQuestion(event.target.value)} rows={3} style={{display:'block',width:'100%',marginBlock:12}}/>
+        <button type="submit" className="module-submit-btn" disabled={!question.trim()}>Simular consulta</button>
+        <div aria-live="polite">{history.slice(-5).map((entry,index)=><article key={index}><strong>{entry.question}</strong><p>{entry.answer}</p></article>)}</div>
+      </form> : selected!=='history' && <p>Recurso indisponível até a configuração e validação do serviço seguro de IA.</p>}
     </section>
   </section>;
 }
