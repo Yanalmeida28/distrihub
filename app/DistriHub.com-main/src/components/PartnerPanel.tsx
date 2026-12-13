@@ -95,6 +95,8 @@ const loadOrderHistoryModule = moduleLoader(() => import('./partner/OrderHistory
 const OrderHistoryModule = lazy(loadOrderHistoryModule);
 const loadSupportChatModule = moduleLoader(() => import('./partner/SupportChatModule').then((module) => ({ default: module.SupportChatModule })));
 const SupportChatModule = lazy(loadSupportChatModule);
+const loadDistriHubAiModule = moduleLoader(() => import('./partner/DistriHubAiModule').then(module => ({ default: module.DistriHubAiModule })));
+const DistriHubAiModule = lazy(loadDistriHubAiModule);
 const SupportCenter = lazy(() => import('./SupportCenter').then(module => ({ default: module.SupportCenter })));
 const loadServiceOrdersModule = moduleLoader(() => import('./partner/ServiceOrdersModule').then((module) => ({ default: module.ServiceOrdersModule })));
 const ServiceOrdersModule = lazy(loadServiceOrdersModule);
@@ -150,7 +152,8 @@ type Tab =
   | 'relatorios'
   | 'white-label'
   | 'configuracoes'
-  | 'entregas';
+  | 'entregas'
+  | 'ia';
 
 const tabCodeLoaders: Record<Tab, () => Promise<unknown>> = {
   'cadastros': loadCadastrosModule,
@@ -169,6 +172,7 @@ const tabCodeLoaders: Record<Tab, () => Promise<unknown>> = {
   'white-label': loadWhiteLabelModule,
   'configuracoes': loadSettingsModule,
   'entregas': loadDeliveryModule,
+  'ia': loadDistriHubAiModule,
 };
 
 const allTabs: {
@@ -205,6 +209,11 @@ const allTabs: {
     id: 'historico',
     label: 'Histórico',
     icon: FileText,
+  },
+  {
+    id: 'ia',
+    label: 'DistriHub IA',
+    icon: Wand2,
   },
   {
     id: 'suporte',
@@ -263,7 +272,7 @@ const sidebarMenuGroups = [
   { title: 'Vendas', tabs: ['pdv', 'caixa', 'pedidos', 'historico'] },
   { title: 'Operação', tabs: ['cadastros', 'os', 'entregas', 'rma', 'atendimento'] },
   { title: 'Gestão', tabs: ['financeiro', 'fiscal', 'relatorios', 'administrativo', 'white-label', 'configuracoes'] },
-  { title: 'Apoio', tabs: ['suporte'] },
+  { title: 'Apoio', tabs: ['ia', 'suporte'] },
 ] satisfies { title: string; tabs: Tab[] }[];
 const mobileMenuLabels: Partial<Record<Tab, string>> = { entregas: 'Entregas', rma: 'RMA' };
 
@@ -297,7 +306,7 @@ const mobileTabSections: Record<Tab, PartnerMobileSection> = {
   cadastros: 'cadastros', pdv: 'vender', 'white-label': 'catalogo',
   caixa: 'gestao', pedidos: 'gestao', os: 'gestao', historico: 'gestao', fiscal: 'gestao',
   administrativo: 'gestao', financeiro: 'gestao', rma: 'gestao', relatorios: 'gestao', entregas: 'gestao',
-  configuracoes: 'ajustes', suporte: 'ajustes', atendimento: 'ajustes',
+  configuracoes: 'ajustes', suporte: 'ajustes', atendimento: 'ajustes', ia: 'gestao',
 };
 
 function subscribeToMobileMenu(onChange: () => void) {
@@ -612,9 +621,10 @@ export function PartnerPanel({
 
   const blockedTabs = useMemo(() => [...new Set<Tab>([
     ...roleBlockedTabs,
+    ...(!canManagePriceLists ? ['ia' as const] : []),
     ...(!atendimentoBranch || (!atendimentoChatEnabled && (isEmployeeRestricted || pinOperator)) ? ['atendimento' as const] : []),
     ...(activeSalesperson?.blocked_modules ?? []).filter((module): module is Tab => allTabs.some(tab => tab.id === module)),
-  ])], [roleBlockedTabs, activeSalesperson?.blocked_modules, isEmployeeRestricted, pinOperator, atendimentoBranch]);
+  ])], [roleBlockedTabs, activeSalesperson?.blocked_modules, isEmployeeRestricted, pinOperator, atendimentoBranch, canManagePriceLists]);
 
   const fullPersonalization = canUseSaasFeature(saas.subscription, 'white-label');
   const canCustomizeStore = fullPersonalization || (!isEmployeeRestricted && !pinOperator &&
@@ -623,7 +633,7 @@ export function PartnerPanel({
     canUseSaasFeature(saas.subscription, 'personalizacao_basica'));
 
   const visibleTabs = useMemo(() => {
-    if (accessLocked) return allTabs.filter(tab => tab.id !== 'atendimento');
+    if (accessLocked) return allTabs.filter(tab => tab.id !== 'atendimento' && tab.id !== 'ia');
     return allTabs.filter((tab) =>
       !blockedTabs.includes(tab.id) && (tab.id === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab.id)),
     );
@@ -1916,7 +1926,7 @@ export function PartnerPanel({
     }
     if (section === 'gestao') return [
       moduleItems(['caixa', 'pedidos', 'os', 'entregas']),
-      moduleItems(['historico', 'rma', 'relatorios', 'financeiro', 'fiscal', 'administrativo']),
+      moduleItems(['historico', 'rma', 'relatorios', 'financeiro', 'fiscal', 'administrativo', 'ia']),
     ];
     if (section === 'catalogo') return [[
       ...(catalogHref ? [{ id: 'public', label: 'Meu catálogo', detail: 'Abrir a página pública da loja', icon: Store, href: catalogHref }] : []),
@@ -2457,6 +2467,8 @@ export function PartnerPanel({
               />)}
               </div>
             )}
+
+            {visitedTabs.has('ia') && canManagePriceLists && renderTab('ia', <DistriHubAiModule />)}
 
             {visitedTabs.has('suporte') && (
               <div hidden={activeTab !== 'suporte'}>
