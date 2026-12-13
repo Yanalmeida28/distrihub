@@ -27,3 +27,7 @@ verify_jwt = false
 [functions.saas-billing-status]
 # Private diagnostic authenticated with the existing scheduler token and server RPC.
 verify_jwt = false
+
+[functions.distrihub-ai]
+# Auth is checked with auth.getUser; the database checks the owner proof and branch.
+verify_jwt = false

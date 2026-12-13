@@ -2468,7 +2468,7 @@ export function PartnerPanel({
               </div>
             )}
 
-            {visitedTabs.has('ia') && canManagePriceLists && renderTab('ia', <DistriHubAiModule />)}
+            {visitedTabs.has('ia') && canManagePriceLists && renderTab('ia', <DistriHubAiModule key={effectiveBranchId} branchId={effectiveBranchId} />)}
 
             {visitedTabs.has('suporte') && (
               <div hidden={activeTab !== 'suporte'}>

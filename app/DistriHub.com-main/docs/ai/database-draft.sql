@@ -1,4 +1,4 @@
--- Draft only. Review and test in staging before generating a migration.
+-- Historical draft. The runtime migration is 20261213194721_distrihub_ai_runtime.sql.
 -- No grants to browser roles: all access must go through a verified server endpoint.
 begin;
 create schema if not exists distrihub_ai;

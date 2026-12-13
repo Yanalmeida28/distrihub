@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+
+const migration = name => readFile(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8');
+
+test('AI owner proof, branch, entitlement, private ledger and quota are enforced by the database',async()=>{
+  const db=new PGlite();
+  const [owner,other,staff,admin,branch,otherBranch,session,otherSession]=Array.from({length:8},()=>randomUUID());
+  const query=(sql,args=[])=>db.query(sql,args);
+  const login=(actor,key=session)=>query("select set_config('test.actor',$1,false), set_config('test.session',$2,false)",[actor,key]);
+  const result=async(sql,args=[]) => (await query(sql,args)).rows[0].value;
+  const unlock=(id=branch,password='owner-secret')=>result('select distrihub_ai_unlock($1,$2) value',[id,password]);
+  const context=(token,id=branch,action='stock_read')=>result('select distrihub_ai_context($1,$2,$3) value',[id,token,action]);
+  const save=(company,enabled,limit,budget)=>query('select distrihub_ai_admin_save($1,$2,$3,$4)',[company,enabled,limit,budget]);
+  const claim=(action,reserve=0)=>result('select distrihub_ai_claim($1,$2,$1,$3,$4) value',[owner,branch,action,reserve]);
+  try {
+    await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+      CREATE SCHEMA auth; CREATE SCHEMA extensions; CREATE SCHEMA partner_subscription_private;
+      CREATE TABLE auth.users(id uuid PRIMARY KEY, encrypted_password text);
+      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.actor',true),'')::uuid $$;
+      CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('session_id',current_setting('test.session',true)) $$;
+      CREATE FUNCTION extensions.crypt(text,text) RETURNS text LANGUAGE sql AS $$ SELECT 'hash:'||$1 $$;
+      CREATE FUNCTION extensions.gen_salt(text,integer) RETURNS text LANGUAGE sql AS $$ SELECT 'test-salt' $$;
+      CREATE TABLE public.partner_profiles(id uuid PRIMARY KEY);
+      CREATE TABLE public.partner_salespeople(auth_user_id uuid);
+      CREATE TABLE public.partner_branches(id uuid PRIMARY KEY,user_id uuid,is_active boolean);
+      CREATE FUNCTION public.is_super_admin() RETURNS boolean LANGUAGE sql AS $$ SELECT auth.uid()='${admin}'::uuid $$;
+      CREATE FUNCTION partner_subscription_private.require_access(uuid,text) RETURNS void LANGUAGE plpgsql AS $$
+      BEGIN IF current_setting('test.blocked',true)=$2 THEN RAISE EXCEPTION 'Access denied'; END IF; END $$;
+      INSERT INTO auth.users VALUES ('${owner}','hash:owner-secret'),('${other}','hash:other-secret');
+      INSERT INTO public.partner_profiles VALUES ('${owner}'),('${other}');
+      INSERT INTO public.partner_salespeople VALUES ('${staff}');
+      INSERT INTO public.partner_branches VALUES ('${branch}','${owner}',true),('${otherBranch}','${other}',true);
+    `);
+    await db.exec(await migration('20261029161603_independent_owner_access_password'));
+    await db.exec(await migration('20261213194721_distrihub_ai_runtime'));
+    await db.exec('SET ROLE anon');
+    await assert.rejects(unlock(),/permission denied/);
+    await db.exec('SET ROLE authenticated');
+    await login(staff);
+    await assert.rejects(unlock(),/AI_OWNER_REQUIRED/);
+    await login(owner);
+    await assert.rejects(unlock(otherBranch),/AI_OWNER_REQUIRED/);
+    assert.equal(await unlock(branch,'incorrect'),null);
+    const access=await unlock();
+    assert.equal((await context(access,branch,'settings')).enabled,false);
+    await assert.rejects(context(access),/AI_DISABLED/);
+    await assert.rejects(context(access,otherBranch),/AI_BRANCH_UNAVAILABLE/);
+    await assert.rejects(save(owner,true,5,100),/AI_UNAUTHORIZED/);
+    await assert.rejects(claim('stock_read'),/permission denied/);
+    await assert.rejects(query('select * from distrihub_ai.request_ledger'),/permission denied/);
+    await login(owner,otherSession);
+    await assert.rejects(context(access),/AI_OWNER_REQUIRED/);
+    await login(other);
+    await assert.rejects(context(access,otherBranch),/AI_OWNER_REQUIRED/);
+    await login(admin);
+    await save(null,null,null,100);
+    await save(owner,true,3,100);
+    assert.equal((await result('select distrihub_ai_admin() value')).companies[0].enabled,true);
+    await login(owner);
+    assert.equal((await context(access)).branchId,branch);
+    await query("select set_config('test.blocked','pedidos',false)");
+    await assert.rejects(context(access,branch,'quote_draft'),/Access denied/);
+    await query("select set_config('test.blocked','',false)");
+
+    await db.exec('SET ROLE service_role');
+    const local=await claim('stock_read');
+    await query("select distrihub_ai_settle($1,'completed',0,null,null,2)",[local]);
+    const attempts=await Promise.allSettled([claim('assistant',70),claim('assistant',70)]);
+    assert.equal(attempts.filter(item=>item.status==='fulfilled').length,1);
+    assert.match(attempts.find(item=>item.status==='rejected').reason.message,/AI_QUOTA_UNAVAILABLE/);
+    const provider=attempts.find(item=>item.status==='fulfilled').value;
+    await assert.rejects(query("select distrihub_ai_settle($1,'completed',71,1,1,null)",[provider]),/check constraint/);
+    await query("select distrihub_ai_settle($1,'uncertain',null,null,null,null)",[provider]);
+    await assert.rejects(claim('assistant',31),/AI_QUOTA_UNAVAILABLE/);
+    const third=await claim('quote_draft');
+    await query("select distrihub_ai_settle($1,'failed',0,null,null,null)",[third]);
+    await assert.rejects(claim('price_read'),/AI_QUOTA_UNAVAILABLE/);
+
+    await db.exec('SET ROLE authenticated');
+    const history=await result('select distrihub_ai_history($1,$2) value',[branch,access]);
+    assert.equal(history.monthRequests,3);
+    assert.ok(history.entries.some(entry=>entry.request_id===local&&entry.result_count===2));
+    assert.equal((await result('select distrihub_ai_history($1,$2,$3) value',[branch,access,history.entries[0].request_id])).entries.length,2);
+    await login(admin);
+    const totals=await result('select distrihub_ai_admin() value');
+    assert.equal(totals.usage[0].charged_microusd,70);
+    assert.equal(totals.usage[0].pending_provider,1);
+    await save(owner,false,3,100);
+    await db.exec('SET ROLE service_role');
+    await assert.rejects(claim('stock_read'),/AI_DISABLED/);
+  } finally {await db.close();}
+});
