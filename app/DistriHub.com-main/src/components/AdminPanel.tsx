@@ -10,6 +10,7 @@ import { useSuperAdminAuth } from '../hooks/useSuperAdminAuth';
 import type { AdminCompany, AdminLojista } from '../types';
 import { money, MIN_NEW_PASSWORD_LENGTH } from '../utils';
 import { AdminSaasModule, type AdminOverviewDestination } from './AdminSaasModule';
+import { AdminAiModule } from './AdminAiModule';
 import { AdminSupportInbox } from './AdminSupportInbox';
 import { SupportCenter } from './SupportCenter';
 import { AdminPlanRequestsModule } from './AdminPlanRequestsModule';
@@ -33,7 +34,7 @@ type AdminPanelProps = {
   onBack: () => void;
 };
 
-type AdminTab = 'visao' | 'historico' | 'lojistas' | 'financeiro' | 'faturas' | 'planos' | 'seguranca' | 'suporte' | 'assinaturas';
+type AdminTab = 'visao' | 'historico' | 'lojistas' | 'financeiro' | 'faturas' | 'planos' | 'seguranca' | 'suporte' | 'assinaturas' | 'ia';
 
 function companyRegistrationDate(value?: string | null) {
   if (!value) return 'Não informado';
@@ -164,6 +165,7 @@ export function AdminPanel({ onBack }: AdminPanelProps) {
     { id: 'suporte', label: 'Suporte', icon: Headphones },
     { id: 'historico', label: 'Histórico administrativo', icon: ClipboardList },
     { id: 'seguranca', label: 'Segurança', icon: ShieldCheck },
+    { id: 'ia', label: 'DistriHub IA', icon: BarChart3 },
   ];
   const filteredClients = lojistas.filter(c =>
     `${c.business_name} ${c.email ?? ''} ${c.document ?? ''} ${c.whatsapp ?? ''}`.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))
@@ -297,6 +299,8 @@ export function AdminPanel({ onBack }: AdminPanelProps) {
           {tab === 'assinaturas' && <AdminSaasModule view="subscriptions" initialCompanyId={accessCompanyId}
             key={overviewDestination?.tab === 'assinaturas' ? overviewDestination.filter : undefined}
             initialAccessFilter={overviewDestination?.tab === 'assinaturas' ? overviewDestination.filter : undefined} onChanged={() => setCompaniesVersion(version => version + 1)} />}
+
+          {tab === 'ia' && <AdminAiModule companies={lojistas} />}
 
           {tab === 'suporte' && <>
             <SupportCenter admin />
