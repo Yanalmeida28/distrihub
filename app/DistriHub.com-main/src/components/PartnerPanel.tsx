@@ -2175,10 +2175,11 @@ export function PartnerPanel({
             <p>As informações já carregadas podem estar desatualizadas. Operações no servidor precisam de conexão; não considere uma venda concluída sem a confirmação.</p>
             {partner.lastSyncedAt && <small>Última atualização: {partner.lastSyncedAt.toLocaleTimeString('pt-BR')}.</small>}
           </div>}
-          {partner.error && (
-            <p className="partner-loading">
-              {partner.error}
-            </p>
+          {(partner.error || partner.syncError) && (
+            <div className="pdv-continuity-notice" role="alert">
+              <strong>Não foi possível atualizar todos os dados.</strong>
+              <p>{partner.error || partner.syncError} Confira a sincronização antes de utilizar os totais.</p>
+            </div>
           )}
 
           {helpOpen && <ModuleBoundary><Suspense fallback={<p role="status">Carregando ajuda…</p>}>
