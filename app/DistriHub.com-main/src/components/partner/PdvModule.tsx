@@ -142,7 +142,7 @@ function CustomerSearchPicker({ id, customers, customerId, clientType, onSelect 
 
   return (
     <div className="pdv-search-picker">
-      <label htmlFor={id}>Cliente</label>
+      <label htmlFor={id}>Cliente <kbd className="pdv-desktop-key">F3</kbd></label>
       <div className="pdv-search-control">
         <div className="pdv-search-input-row">
           <Search size={16} aria-hidden="true" />
@@ -695,6 +695,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   const [rmaCreditId, setRmaCreditId] = useSessionDraftState('checkout:rma-credit-id', '');
   const [rmaCreditAmount, setRmaCreditAmount] = useSessionDraftState('checkout:rma-credit-amount', '');
   const [observations, setObservations] = useSessionDraftState('checkout:observations', rescuedSale?.observations ?? '');
+  const [observationsOpen, setObservationsOpen] = useState(false);
   const [deliveryType, setDeliveryType] = useSessionDraftState<DeliveryType>('checkout:delivery-type', rescuedSale?.delivery_type ?? 'balcao');
   const [freightFee, setFreightFee] = useSessionDraftState<number | string>('checkout:freight-fee', rescuedSale?.freight_fee ?? 0, undefined, value => typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)));
   const freightAmount = freightFee === '' ? 0 : Number(freightFee);
@@ -1270,7 +1271,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
                 <div className="pdv-form-section pdv-payment-section">
                   <div className="form-row">
                     <label className="pdv-payment-method-field">
-                      Forma de Pagamento
+                      <span>Forma de Pagamento <kbd className="pdv-desktop-key">F4</kbd></span>
                       <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} disabled={!canCheckout}>
                         <option value="pix">PIX</option>
                         <option value="cartao_credito">Cartão de crédito</option>
@@ -1307,10 +1308,16 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
                   )}
                 </div>
               </div>
-              <label className="pdv-observations">
-                Observação da venda (opcional)
-                <textarea rows={2} maxLength={1000} value={observations} onChange={event => setObservations(event.target.value)} />
-              </label>
+              <div className="pdv-observation-disclosure" data-expanded={observationsOpen || Boolean(observations)}>
+                <button type="button" className="pdv-observation-toggle" aria-expanded={observationsOpen || Boolean(observations)}
+                  onClick={() => setObservationsOpen(value => !value)} disabled={Boolean(observations)}>
+                  {observationsOpen || observations ? 'Observação da venda' : '+ Adicionar observação'}
+                </button>
+                <label className="pdv-observations">
+                  Observação da venda (opcional)
+                  <textarea rows={2} maxLength={1000} value={observations} onChange={event => setObservations(event.target.value)} />
+                </label>
+              </div>
               {!rescuedSale && customerId && <section className="b2b-credit-summary" aria-label="Crédito de devolução na compra">
                 <strong>Crédito de devolução</strong>
                 <label>Saldo do cliente<select aria-label="Crédito RMA para a compra" value={rmaCreditId} disabled={cartLocked || !canCheckout} onChange={event => {
@@ -1343,7 +1350,29 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
           </div>
 
           <div className="pdv-sale-footer">
-              <style>{`@media (min-width: 768px) and (pointer: fine) { .pdv-checkout-layout .pdv-right { min-width: 0; } .pdv-checkout-layout .pdv-sale-footer { position: sticky; bottom: 0; z-index: 3; background: var(--panel-theme-surface, var(--bg, Canvas)); padding-block: 8px; } .pdv-checkout-layout .pdv-customer-fields { grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); } .pdv-checkout-layout .pdv-cart-table td { padding-block: 6px; } .pdv-checkout-layout .pdv-sale-scroll { min-width: 0; } }`}</style>
+              <style>{`
+                .pdv-desktop-key, .pdv-observation-toggle { display: none; }
+                .pdv-observation-disclosure { display: contents; }
+                @media (min-width: 768px) and (pointer: fine) {
+                  .pdv-checkout-layout .pdv-right { min-width: 0; }
+                  .pdv-checkout-layout .pdv-sale-footer { position: sticky; bottom: 0; z-index: 3; background: var(--panel-theme-surface, var(--dh-surface)); padding-block: 6px; }
+                  .pdv-checkout-layout .pdv-customer-fields { grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); gap: 8px; }
+                  .pdv-checkout-layout .pdv-cart-table td { padding-block: 6px; }
+                  .pdv-checkout-layout .pdv-sale-scroll { min-width: 0; gap: 8px; }
+                  .pdv-checkout-layout .pdv-form { gap: 8px; }
+                  .pdv-checkout-layout .pdv-form-section { gap: 6px; }
+                  .pdv-checkout-layout .pdv-total-bar { padding-block: 8px; }
+                  .pdv-checkout-layout .pdv-checkout-actions { gap: 6px; }
+                  .pdv-checkout-layout .pdv-checkout-btn { min-height: 40px; padding-block: 7px; }
+                  .pdv-checkout-layout .pdv-desktop-key { display: inline-block; font: inherit; font-size: 11px; line-height: 1.3; padding: 2px 4px; border: 1px solid currentColor; border-radius: 4px; opacity: .85; white-space: nowrap; }
+                  .pdv-checkout-layout .pdv-observation-disclosure { display: block; }
+                  .pdv-checkout-layout .pdv-observation-toggle { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 0; background: transparent; border: 0; color: var(--dh-accent-text); font: inherit; cursor: pointer; }
+                  .pdv-checkout-layout .pdv-observation-toggle:disabled { display: none; }
+                  .pdv-checkout-layout .pdv-observation-disclosure[data-expanded="false"] .pdv-observations { display: none; }
+                  .partner-panel[data-panel-theme="white"] .pdv-checkout-layout .pdv-search-hint { color: #475569; }
+                  .partner-panel[data-panel-theme="white"] .pdv-checkout-layout .pdv-checkout-btn:disabled { color: #64748b; }
+                }
+              `}</style>
               <div className="pdv-total-bar">
                 <span>Total ({priceTableName(priceTable, priceLists)})</span>
                 <strong>{money.format(chargeTotal)}</strong>
@@ -1356,13 +1385,13 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
                 </button>}
                 <div className="pdv-checkout-actions">
                   {!rescuedSale && onCreatePreSale && <button type="button" className="module-cancel-btn pdv-checkout-btn pdv-save-order-btn" onClick={() => void handleSaveOrder()} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || hasPendingSale || cartHasWrongBranch}>
-                    <ClipboardList size={18} /> {isSavingPreSale ? 'Salvando...' : 'Salvar pedido'}
+                    <ClipboardList size={18} /> {isSavingPreSale ? 'Salvando...' : 'Salvar pedido'} <kbd className="pdv-desktop-key">F8</kbd>
                   </button>}
                   <button className="module-submit-btn pdv-checkout-btn" data-pdv-shortcut="print" onClick={() => handleCheckout(true)} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || billedSaleBlocked || hasPendingSale || cartHasWrongBranch}>
-                    <Printer size={18} /> {isCheckingOut ? 'Finalizando...' : 'Finalizar e imprimir'}
+                    <Printer size={18} /> {isCheckingOut ? 'Finalizando...' : 'Finalizar e imprimir'} <kbd className="pdv-desktop-key">F9</kbd>
                   </button>
                   <button className="module-cancel-btn pdv-checkout-btn" data-pdv-shortcut="finish" onClick={() => handleCheckout(false)} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || billedSaleBlocked || hasPendingSale || cartHasWrongBranch}>
-                    <Check size={18} /> Finalizar sem imprimir
+                    <Check size={18} /> Finalizar sem imprimir <kbd className="pdv-desktop-key">F10</kbd>
                   </button>
                 </div>
                 </>
