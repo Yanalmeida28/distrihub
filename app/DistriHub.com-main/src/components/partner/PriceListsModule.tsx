@@ -85,8 +85,8 @@ export function PriceListsModule({ data, products, branchId }: Props) {
         {listId && !currentList && <option value={listId}>{name}</option>}
         {data.lists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
       </select></label>
-      <form className="rma-form" onSubmit={saveList}>
-        <fieldset disabled={busy}>
+      <form className="rma-form" style={{ marginBlockStart: 16 }} onSubmit={saveList}>
+        <fieldset disabled={busy} style={{ display: "grid", gap: 12 }}>
           <label>Nome da tabela<input required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
           <label>Tabela base<select value={base} onChange={event => setBase(event.target.value as BasePriceTable)}>
             {(['varejo', 'atacado', 'premium'] as const).map(option => <option key={option} value={option}>{priceTableName(option)}</option>)}
@@ -96,8 +96,8 @@ export function PriceListsModule({ data, products, branchId }: Props) {
           <button type="submit" className="module-submit-btn">Salvar tabela</button>
         </fieldset>
       </form>
-      {currentList && (branchId ? <form className="rma-form" onSubmit={saveOverride}>
-        <fieldset disabled={busy}>
+      {currentList && (branchId ? <form className="rma-form" style={{ marginBlockStart: 16 }} onSubmit={saveOverride}>
+        <fieldset disabled={busy} style={{ display: "grid", gap: 12 }}>
           <h4>Preço específico por produto desta filial</h4>
           <label>Produto<select required value={productId} onChange={event => {
             const id = event.target.value;
