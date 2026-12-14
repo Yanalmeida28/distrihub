@@ -635,7 +635,11 @@ function ExecutiveDashboard({
     let totalCost = 0;
     for (const sale of salesList) {
       for (const item of safeItems(sale)) {
-        totalCost += (sale.cost_snapshot?.[item.product_id] ?? productCostMap[item.product_id] ?? 0) * item.quantity;
+        const snapshot = sale.cost_snapshot?.[item.product_id];
+      const snapshotCost = snapshot == null ? NaN : Number(snapshot);
+      const unitCost = Number.isFinite(snapshotCost) ? snapshotCost : Number(productCostMap[item.product_id] ?? 0);
+      const lineCost = unitCost * item.quantity;
+      if (Number.isFinite(lineCost)) totalCost += lineCost;
       }
     }
     const combinedRevenue = services.missingRevenue || undated ? null : grossRevenue + services.revenue;
@@ -1491,7 +1495,11 @@ function AdminFinancialSummary({
   let totalCost = 0;
   for (const sale of completed) {
     for (const item of safeItems(sale)) {
-      totalCost += (sale.cost_snapshot?.[item.product_id] ?? productCostMap[item.product_id] ?? 0) * item.quantity;
+      const snapshot = sale.cost_snapshot?.[item.product_id];
+      const snapshotCost = snapshot == null ? NaN : Number(snapshot);
+      const unitCost = Number.isFinite(snapshotCost) ? snapshotCost : Number(productCostMap[item.product_id] ?? 0);
+      const lineCost = unitCost * item.quantity;
+      if (Number.isFinite(lineCost)) totalCost += lineCost;
     }
   }
   const netRevenue = grossRevenue - totalCost;

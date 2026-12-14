@@ -80,6 +80,23 @@ test('cost of goods sold ignores services and multiplies cost by quantity', () =
   assert.equal(metrics.getCostOfGoodsSold([order], products), 36);
 });
 
+test('invalid historical costs fall back without dropping valid and zero snapshots', () => {
+  const products = [
+    { id: 'p1', is_service: false, cost_price: 12 },
+    { id: 'p2', is_service: false, cost_price: 8 },
+  ];
+  const order = sale({
+    cost_snapshot: { p1: 'invalid', p2: 0, removed: 5, unknown: 'invalid' },
+    items: [
+      { product_id: 'p1', quantity: 2, unit_price: 20 },
+      { product_id: 'p2', quantity: 1, unit_price: 20 },
+      { product_id: 'removed', quantity: 3, unit_price: 20 },
+      { product_id: 'unknown', quantity: 1, unit_price: 20 },
+    ],
+  });
+  assert.equal(metrics.getCostOfGoodsSold([order], products), 39);
+});
+
 test('birthday month parsing does not shift ISO dates across time zones', () => {
   assert.equal(metrics.birthdayMonth('2000-01-01T00:00:00.000Z'), 0);
   assert.equal(metrics.birthdayMonth('invalid'), null);

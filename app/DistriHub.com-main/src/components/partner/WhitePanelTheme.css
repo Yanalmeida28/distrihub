@@ -6,8 +6,8 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
   --panel-theme-border: #94a3b8;
   --panel-white-control-border: #64748b;
   --panel-theme-color-scheme: light;
-  --panel-theme-success: #15803d;
-  --panel-theme-warning: #b45309;
+  --panel-theme-success: #166534;
+  --panel-theme-warning: #92400e;
   --panel-theme-danger: #b91c1c;
   --panel-theme-canvas: var(--panel-theme-background);
   --panel-theme-card: #fff;

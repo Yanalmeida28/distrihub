@@ -95,9 +95,11 @@ export function getCostOfGoodsSold(sales: PartnerSale[], products: PartnerProduc
   return sales.reduce((total, sale) => total + (Array.isArray(sale.items) ? sale.items : []).reduce((saleCost, item) => {
     const product = productById.get(item.product_id);
     const snapshot = sale.cost_snapshot?.[item.product_id];
-    if (snapshot != null) return saleCost + Number(snapshot) * item.quantity;
-    if (!product || product.is_service) return saleCost;
-    return saleCost + (Number(product.cost_price) || 0) * item.quantity;
+    const fallback = product && !product.is_service ? Number(product.cost_price) : 0;
+    const snapshotCost = snapshot == null ? NaN : Number(snapshot);
+    const cost = Number.isFinite(snapshotCost) ? snapshotCost : fallback;
+    const lineCost = cost * item.quantity;
+    return Number.isFinite(lineCost) ? saleCost + lineCost : saleCost;
   }, 0), 0);
 }
 
