@@ -936,7 +936,7 @@ function ExecutiveDashboard({
           </strong>
           <div className="kpi-footer">
             <GrowthBadge pct={marginGrowth} />
-            <small>margem bruta</small>
+            <small>margem bruta estimada</small>
           </div>
         </div>
         <div className="report-card admin-kpi-card">
@@ -1523,7 +1523,7 @@ function AdminFinancialSummary({
   ];
 
   const cashFlowRows = [
-    { label: 'Saldo Inicial', value: 0, bold: false },
+    { label: 'Base da demonstração (sem saldo inicial)', value: 0, bold: false },
     { label: '(+) Vendas à vista', value: immediateReceipts, bold: false },
     { label: '(+) Recebimentos de Faturas', value: received, bold: false },
     { label: '(-) Pagamentos de Contas Registrados', value: -paid, bold: false },
@@ -1567,9 +1567,9 @@ function AdminFinancialSummary({
           <small>saldo pendente após recebimentos</small>
         </div>
         <div className="report-card admin-kpi-card">
-          <small><Percent size={13} /> Margem Líquida</small>
+          <small><Percent size={13} /> Margem bruta estimada de vendas</small>
           <strong>{margin.toFixed(1)}%</strong>
-          <small>lucro / receita</small>
+          <small>antes de despesas e impostos</small>
         </div>
         <div className="report-card admin-kpi-card">
           <small><Wallet size={13} /> Saldo dos Movimentos</small>
@@ -1581,6 +1581,7 @@ function AdminFinancialSummary({
       <div className="admin-dre-grid">
         <div className="module-card">
           <h4 className="report-section-title"><FileText size={16} /> DRE — Simulação de resultado</h4>
+          <p role="note">Simulação, não DRE contábil: impostos de 8%, despesas de 12% e imposto de renda de 15% são hipóteses fixas, não valores apurados. Custos ausentes podem superestimar o resultado.</p>
           <div className="stock-table-wrap">
             <table className="rma-table">
               <thead><tr><th>Descrição</th><th>Valor</th></tr></thead>
