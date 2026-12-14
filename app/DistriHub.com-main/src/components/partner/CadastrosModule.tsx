@@ -331,7 +331,7 @@ function StockAdjustmentSubTab({ products, branchId, onUpdate }: {
   const rows = products.filter(p => `${p.name} ${p.sku ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="module-card">
     <p>Informe o saldo total contado no estoque. Este ajuste usa o cadastro do produto e registra a diferença como ajuste de estoque.</p>
-    <input aria-label="Buscar produto no estoque" type="search" placeholder="Nome ou SKU" value={query} onChange={e => setQuery(e.target.value)} />
+    <input style={{ display: "block", width: "100%", maxWidth: 480, boxSizing: "border-box", marginBlock: 12 }} aria-label="Buscar produto no estoque" type="search" placeholder="Nome ou SKU" value={query} onChange={e => setQuery(e.target.value)} />
     {error && <p role="alert" className="otp-error-msg">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="stock-table-wrap"><table className="rma-table"><thead><tr><th>Produto</th><th>SKU</th><th>Saldo atual</th><th>Mínimo</th><th>Ajustar</th></tr></thead>
