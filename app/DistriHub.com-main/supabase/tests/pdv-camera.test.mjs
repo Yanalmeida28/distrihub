@@ -22,7 +22,7 @@ function harness({secure=true,error=null,pending=false}={}){
  const document={visibilityState:'visible',listeners:new Set(),addEventListener(_event,fn){this.listeners.add(fn);},removeEventListener(_event,fn){this.listeners.delete(fn);}};
  const library={BrowserMultiFormatReader:class{constructor(hints){assert.equal(hints.get(DecodeHintType.TRY_HARDER),true);decoder=new RealReader(hints);}async decodeFromConstraints(constraints,_video,cb){assert.equal(constraints.video.facingMode.ideal,'environment');assert.equal(constraints.video.width.ideal,1280);assert.equal(constraints.video.height.ideal,720);assert.equal(constraints.audio,false);if(error)throw {name:error};callback=cb;return pending?new Promise(done=>resolve=done):controls;}}};
  const exports={};
- vm.runInNewContext(source,{exports,Date,Error,document,navigator:{onLine:true,mediaDevices:{getUserMedia(){}}},window:{localStorage,isSecureContext:secure,open:()=>null,setTimeout:()=>1,clearTimeout(){}},require(name){
+ vm.runInNewContext(source,{exports,Date,Error,document,navigator:{onLine:true,mediaDevices:{getUserMedia(){}}},window:Object.assign(new EventTarget(),{localStorage,isSecureContext:secure,open:()=>null,setTimeout:()=>1,clearTimeout(){}}),require(name){
   if(name==='react')return React;if(name==='@zxing/browser')return library;
   if(name==='../../lib/pdv')return pdvHelpers;
   if(name==='../../hooks/useSessionDraft')return {SessionDraftProvider:({children})=>children,useSessionDraftScope:()=> 'test',useSessionDraftState:(_id,initial)=>React.useState(initial)};

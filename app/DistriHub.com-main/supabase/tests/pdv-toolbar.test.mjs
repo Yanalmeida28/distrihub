@@ -25,7 +25,7 @@ const saved = new Map();
 const localStorage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key), get length() { return saved.size; }, key: index => [...saved.keys()][index] ?? null };
 vm.runInNewContext(source, {
   exports: module.exports, Date, Error, setTimeout: () => 1,
-  window: { localStorage, open: printing.open ?? (() => null), setTimeout: () => 1, clearTimeout() {} },
+  window: Object.assign(new EventTarget(), { localStorage, open: printing.open ?? (() => null), setTimeout: () => 1, clearTimeout() {} }),
   require(name) {
     if (name === '../../lib/salePrint') return { directReceiptEnabled: () => Boolean(printing.direct), printSale: printing.printSale ?? (() => {}) };
     if(name==='./SplitPaymentFields') return splitPaymentComponent;
