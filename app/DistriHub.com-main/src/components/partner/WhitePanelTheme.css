@@ -148,3 +148,19 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 .partner-panel[data-panel-theme="white"] :is(.module-card, .report-card):is(.active, [aria-selected="true"]) {
   border-color: var(--panel-theme-action);
 }
+
+/* Native dropdowns must use the light color scheme even when the app defaults to dark. */
+.partner-panel[data-panel-theme="white"] select {
+  color-scheme: light !important;
+}
+.partner-panel[data-panel-theme="white"] select:not(:disabled) {
+  background-color: var(--panel-theme-surface) !important;
+  color: var(--panel-theme-text) !important;
+}
+.partner-panel[data-panel-theme="white"] select :is(option, optgroup) {
+  background-color: var(--panel-theme-surface) !important;
+  color: var(--panel-theme-text) !important;
+}
+.partner-panel[data-panel-theme="white"] select option:disabled {
+  color: var(--panel-theme-secondary) !important;
+}
