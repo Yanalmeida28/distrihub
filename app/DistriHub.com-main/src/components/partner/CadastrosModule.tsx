@@ -141,6 +141,18 @@ export function CadastrosModule({
     : availableSubTabs;
   const mobilePrimaryTabs: SubTab[] = ['produtos', 'clientes', 'fornecedores'];
   const otherTabs = visibleSubTabs.filter(tab => !mobilePrimaryTabs.includes(tab.id));
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRoot = useRef<HTMLDivElement>(null);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Node && !moreRoot.current?.contains(event.target)) setMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [moreOpen]);
+  useEffect(() => { setMoreOpen(false); }, [subTab, isActive]);
   function selectSubTab(id: SubTab) {
     setVisitedSubTabs(current => current.has(id) ? current : new Set(current).add(id));
     setSubTab(id);
@@ -194,7 +206,8 @@ export function CadastrosModule({
             {label}
           </button>
         ))}
-        {otherTabs.length > 0 && <select
+        {otherTabs.length > 0 && <>
+          <select
           className="cadastros-more"
           aria-label="Mais opções de Cadastros"
           value={otherTabs.some(tab => tab.id === subTab) ? subTab : ''}
@@ -205,9 +218,41 @@ export function CadastrosModule({
         >
           <option value="" disabled>Mais</option>
           {otherTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
-        </select>}
+        </select>
+          <div className="cadastros-more-desktop" ref={moreRoot} onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+          }} onKeyDown={event => {
+            if (event.key === 'Escape' && moreOpen) { event.preventDefault(); setMoreOpen(false); moreTrigger.current?.focus(); }
+          }}>
+            <button type="button" ref={moreTrigger} className={`subtab cadastros-more-trigger${otherTabs.some(tab => tab.id === subTab) ? ' active' : ''}`}
+              aria-label="Mais opções de Cadastros" aria-expanded={moreOpen} onClick={() => setMoreOpen(value => !value)}>
+              {otherTabs.find(tab => tab.id === subTab)?.label ?? 'Mais'} <span aria-hidden="true">⌄</span>
+            </button>
+            {moreOpen && <div className="cadastros-more-popover" role="group" aria-label="Mais opções de Cadastros">
+              {otherTabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={subTab === id ? 'page' : undefined}
+                onClick={() => { selectSubTab(id); setMoreOpen(false); moreTrigger.current?.focus(); }}>
+                <Icon size={16} aria-hidden="true" /><span>{label}</span>{subTab === id && <Check size={15} aria-hidden="true" />}
+              </button>)}
+            </div>}
+          </div>
+        </>}
       </div>}
 
+      <style>{`
+        .cadastros-more-desktop { display: none; }
+        @media (width >= 768px) {
+          .partner-panel .cadastros-scope select.cadastros-more { display: none; }
+          .partner-panel .cadastros-more-desktop { display: block; position: relative; min-width: 150px; }
+          .partner-panel .cadastros-more-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+          .partner-panel .cadastros-more-popover { position: absolute; inset-block-start: calc(100% + 6px); inset-inline-start: 0; z-index: 40; width: max-content; min-width: 240px; max-width: 300px; padding: 6px; border: 1px solid var(--dh-border); border-radius: 12px; background: var(--panel-theme-surface, var(--dh-surface)); box-shadow: 0 12px 30px rgb(0 0 0 / 22%); }
+          .partner-panel .cadastros-more-popover button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--dh-text); text-align: start; font: inherit; cursor: pointer; }
+          .partner-panel .cadastros-more-popover button span { flex: 1; }
+          .partner-panel .cadastros-more-popover button svg { color: currentColor; flex-shrink: 0; }
+          .partner-panel .cadastros-more-popover button:is(:hover,[aria-current="page"]) { background: var(--dh-blue-soft); color: var(--dh-accent-text); }
+          .partner-panel .cadastros-more-popover button:focus-visible { outline: 2px solid var(--dh-blue); outline-offset: -2px; }
+          .partner-panel[data-panel-theme="blue-glass"] .cadastros-more-popover { background: #142b42; backdrop-filter: blur(14px); }
+        }
+      `}</style>
       <div className="subtab-content">
         {!adminTarget && subTab === 'tabelas-precos' && priceListsPanel}
         {adminTarget === 'estoque' && <StockAdjustmentSubTab products={filteredProducts.filter(p => !p.is_service && p.control_stock !== false)} branchId={selectedBranchId} onUpdate={onUpdateProduct} />}
