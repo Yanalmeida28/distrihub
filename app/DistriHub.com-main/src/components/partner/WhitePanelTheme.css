@@ -197,3 +197,23 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 .partner-panel[data-panel-theme="white"] .bi-module .bi-result-loss { border-inline-start-color: #b91c1c !important; }
 .partner-panel[data-panel-theme="white"] .bi-module .bi-expense-warning > svg { color: #92400e !important; }
 .partner-panel[data-panel-theme="white"] .bi-module :is(.bi-scope,.bi-period,.bi-context-tag,.bi-eyebrow) :is(span,small,svg) { color: inherit !important; opacity: 1 !important; }
+
+/* Mobile white PDV: lighter checkout surfaces, without changing transaction controls. */
+@media (width < 768px) {
+  .partner-panel[data-panel-theme="white"] .pdv-workspace-checkout :is(.pdv-right,.pdv-cart-main,.pdv-cart-table-wrap) { border: 0 !important; box-shadow: none !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-workspace-checkout .pdv-right { padding: 0; background: #fff; }
+  .partner-panel[data-panel-theme="white"] .pdv-workspace-checkout .pdv-cart-main { padding: 12px; background: #fff; }
+  .partner-panel[data-panel-theme="white"] .pdv-cart-table tbody tr { padding-block: 8px; border-color: #e2e8f0 !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-cart-table tbody td { padding-block: 4px; border-bottom: 0 !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-cart-table .empty-row { padding-block: 24px; }
+  .partner-panel[data-panel-theme="white"] .pdv-cart-header .danger:not(:disabled) { color: #b91c1c !important; background: #fef2f2 !important; border-color: transparent !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-item-controls button:not(:disabled) { background: #eaf0f6 !important; color: #125ea5 !important; border-color: transparent !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-cart-table input:not(:disabled) { background: #f1f5f9 !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-workspace-checkout .pdv-heading-row .module-header { border-bottom-color: transparent !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-heading-row:not([data-cash-status="open"]) .pdv-cash-context { background: #fff4df !important; color: #92400e !important; border-color: transparent !important; }
+  .partner-panel[data-panel-theme="white"][data-mobile-navigation="true"] .pdv-mobile-actions { inset-inline: max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)); width: auto; max-width: 560px; margin-inline: auto; background: #fff !important; border-color: transparent !important; box-shadow: 0 4px 16px rgb(15 34 54 / 8%) !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-mobile-actions > :is(button,select):not(:focus-visible) { border-color: transparent !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-mobile-actions > button:not(.pdv-mobile-review):not(:disabled) { background: #eaf0f6 !important; color: #0f2236 !important; }
+  .partner-panel[data-panel-theme="white"] .pdv-mobile-actions > button span { white-space: normal; overflow-wrap: normal; }
+  .partner-panel[data-panel-theme="white"] .pdv-mobile-actions .pdv-mobile-review:disabled { background: #e5e7eb !important; color: #475569 !important; }
+}
