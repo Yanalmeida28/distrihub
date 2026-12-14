@@ -164,3 +164,30 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 .partner-panel[data-panel-theme="white"] select option:disabled {
   color: var(--panel-theme-secondary) !important;
 }
+
+/* Business intelligence uses independent dark-mode styles; override only in white. */
+.partner-panel[data-panel-theme="white"] .bi-module {
+  color: #0f2236;
+}
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-hero,.bi-kpi,.bi-calculation,.bi-quality,.bi-forecast,.bi-simulator,.bi-diagnosis) {
+  background: #fff !important;
+  border-color: #475569 !important;
+  color: #0f2236 !important;
+}
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-scope,.bi-period,.bi-period small,.bi-hint,.bi-disclaimer,.bi-filters label,.bi-kpi small,.bi-section-heading p,.bi-result-status p,.bi-quality p,.bi-forecast dt) {
+  color: #475569 !important;
+  opacity: 1 !important;
+}
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-eyebrow,.bi-context-tag,.bi-section-heading > svg,.bi-kpi strong) {
+  color: #125ea5 !important;
+  opacity: 1 !important;
+}
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-context-tag) { background: #e7f0ff !important; border-color: #93b5df !important; }
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-result-incomplete,.bi-expense-warning,.bi-alert:not(.bi-alert-critical)) {
+  background: #fff4dc !important; color: #92400e !important; border-color: #b45309 !important;
+}
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-result-incomplete,.bi-expense-warning) :is(strong,span,p) { color: #92400e !important; opacity: 1 !important; }
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-alert-critical,.bi-notice) { background: #fee2e2 !important; color: #991b1b !important; border-color: #b91c1c !important; }
+.partner-panel[data-panel-theme="white"] .bi-module .bi-result-balanced .bi-result-value { color: #475569 !important; }
+.partner-panel[data-panel-theme="white"] .bi-module .bi-result-positive .bi-result-value { color: #166534 !important; }
+.partner-panel[data-panel-theme="white"] .bi-module .bi-result-negative .bi-result-value { color: #b91c1c !important; }
