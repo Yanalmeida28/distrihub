@@ -258,17 +258,17 @@
 
 }
 
-/* Clean grouped navigation on phones in the white theme only. */
+/* Clean grouped navigation on phones. */
 @media (width < 768px) {
-  .partner-panel[data-panel-theme="white"] .partner-mobile-menu-list {
+  .partner-panel .partner-mobile-menu-list {
     border: 0;
-    background: #fff;
+    background: var(--panel-theme-surface, var(--dh-surface));
     padding: 4px;
   }
-  .partner-panel[data-panel-theme="white"] .partner-mobile-menu-list li + li {
+  .partner-panel .partner-mobile-menu-list li + li {
     border-top: 0;
   }
-  .partner-panel[data-panel-theme="white"] .partner-mobile-menu-list .partner-mobile-menu-item {
+  .partner-panel .partner-mobile-menu-list .partner-mobile-menu-item {
     border: 0;
     border-radius: 10px;
   }
