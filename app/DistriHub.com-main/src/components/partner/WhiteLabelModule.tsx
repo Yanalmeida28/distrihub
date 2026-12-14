@@ -213,7 +213,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
             </>}
           </div>
           <div className="personalization-panel-preview" data-panel-theme={panel.theme} style={{ ...storeTheme(settings.primary_color, settings.nav_color), ...panelStyle(panel) } as React.CSSProperties}>
-            <strong>Prévia do painel</strong><div className="personalization-preview-card">Entradas <b>R$ 1.250,00</b></div>
+            <strong>Prévia do painel — dados ilustrativos</strong><div className="personalization-preview-card">Entradas <b>R$ 1.250,00</b></div>
             <div className="personalization-preview-row"><span>Produto de exemplo</span><strong>R$ 100,00</strong></div>
             <button type="button" disabled>Botão de exemplo</button>
           </div>
@@ -327,7 +327,7 @@ export function WhiteLabelModule({ settings: initialSettings, onUpdate: persist,
             {([{ key: 'show_stock', label: 'Exibir disponibilidade' }, { key: 'show_sku', label: 'Exibir código SKU' }, { key: 'show_whatsapp', label: 'Exibir botão do WhatsApp' }] as const).map(option => <label className="print-toggle-item" key={option.key}><input type="checkbox" aria-label={option.label} checked={catalog[option.key]} onChange={e => updatePreference('catalog', { ...catalog, [option.key]: e.target.checked })} /><span>{option.label}</span></label>)}
           </div>
           <div className="personalization-catalog-preview" style={storeTheme(settings.primary_color, settings.nav_color) as React.CSSProperties}>
-            <div className="personalization-catalog-header">Sua loja · Catálogo</div>
+            <div className="personalization-catalog-header">Sua loja · Catálogo (demonstração)</div>
             {bannerPreview && <img src={bannerPreview} alt="Banner na prévia do catálogo" style={{ height: catalog.banner_height / 2 }} />}
             {catalog.welcome_message && <p>{catalog.welcome_message}</p>}
             <div className="personalization-catalog-card" style={{ maxWidth: catalog.card_size === 'compact' ? 220 : 320 }}><strong>Produto de exemplo</strong>{catalog.show_sku && <small>SKU 001</small>}<b>R$ 100,00</b>{catalog.show_stock && <small>Disponível</small>}</div>
