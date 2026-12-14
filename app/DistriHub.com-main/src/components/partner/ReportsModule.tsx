@@ -405,7 +405,7 @@ function FinancialReport({ timeZone, canExport = false, sales, allSales, product
 
   const thisTotal = thisMonth.reduce((s, x) => s + x.total, 0);
   const lastTotal = lastMonth.reduce((s, x) => s + x.total, 0);
-  const growth = lastTotal > 0 ? ((thisTotal - lastTotal) / lastTotal) * 100 : 0;
+  const growth = lastTotal > 0 ? ((thisTotal - lastTotal) / lastTotal) * 100 : null;
 
   const byPayment = useMemo(() => {
     const map: Record<string, number> = {};
@@ -451,7 +451,7 @@ function FinancialReport({ timeZone, canExport = false, sales, allSales, product
     ['Indicador', 'Valor', 'Percentual'],
     ['Receita do mês atual', thisTotal.toFixed(2), ''],
     ['Receita do mês anterior', lastTotal.toFixed(2), ''],
-    ['Variação mensal', `${growth.toFixed(1)}%`, ''],
+    ['Variação mensal', growth === null ? 'Sem base de comparação' : `${growth.toFixed(1)}%`, ''],
     ...monthlyData.map((month) => [`Receita mensal - ${month.label}`, month.total.toFixed(2), '']),
     ...paymentTypes.map(({ key, label }) => {
       const amount = byPayment[key] ?? 0;
@@ -483,9 +483,9 @@ function FinancialReport({ timeZone, canExport = false, sales, allSales, product
         </div>
         <div className="report-card">
           <small>Comparativo</small>
-          <strong className={growth >= 0 ? 'text-green' : 'text-red'}>
-            {growth >= 0 ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-            {growth >= 0 ? '+' : ''}{growth.toFixed(1)}%
+          <strong className={growth === null ? undefined : growth >= 0 ? 'text-green' : 'text-red'}>
+            {growth !== null && (growth >= 0 ? <TrendingUp size={16} /> : <TrendingDown size={16} />)}
+            {growth === null ? 'Sem base de comparação' : `${growth >= 0 ? '+' : ''}${growth.toFixed(1)}%`}
           </strong>
         </div>
       </div>
@@ -532,7 +532,7 @@ function FinancialReport({ timeZone, canExport = false, sales, allSales, product
           <thead><tr><th>Item</th><th>Valor</th></tr></thead>
           <tbody>
             <tr><td>Receita Bruta (vendas concluídas no período)</td><td>{money.format(totalRevenue)}</td></tr>
-            <tr><td>Custo dos produtos vendidos (CMV)</td><td>{money.format(costOfGoodsSold)}</td></tr>
+            <tr><td>{legacySales ? 'CMV estimado (custo histórico incompleto)' : 'Custo dos produtos vendidos (CMV)'}</td><td>{money.format(costOfGoodsSold)}</td></tr>
             <tr><td>Lucro bruto estimado (antes de despesas e impostos)</td><td>{money.format(grossProfit)}</td></tr>
           </tbody>
         </table>
