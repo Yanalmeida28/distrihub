@@ -575,6 +575,35 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const cartSectionRef = useRef<HTMLElement>(null);
   const paymentSectionRef = useRef<HTMLDivElement>(null);
+  const saleRightRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (!isActive || !window.matchMedia('(min-width: 768px) and (pointer: fine)').matches ||
+          event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||
+          event.defaultPrevented || document.querySelector('[role="dialog"], dialog[open]')) return;
+      const right = saleRightRef.current;
+      if (!right || !right.getClientRects().length) return;
+      const selectors: Record<string, string> = {
+        F3: '#pdv-customer-search', F4: '.pdv-payment-method-field select',
+        F8: '.pdv-save-order-btn', F9: '[data-pdv-shortcut="print"]', F10: '[data-pdv-shortcut="finish"]',
+      };
+      if (event.key === 'F2') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+      const selector = selectors[event.key];
+      if (!selector) return;
+      const target = right.querySelector<HTMLElement>(selector);
+      if (!target || !target.getClientRects().length || target.matches(':disabled')) return;
+      event.preventDefault();
+      // Transaction shortcuts focus the existing action; Enter confirms deliberately.
+      target.focus();
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [isActive]);
+
   function goToSaleSection(target: HTMLElement | null) {
     if (!target) return;
     target.scrollIntoView({ block: 'start' });
@@ -1141,7 +1170,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
           )}
           </div>
         </div>
-        <div className="pdv-right" role="region" aria-label="Opções da venda">
+        <div ref={saleRightRef} className="pdv-right" role="region" aria-label="Opções da venda">
           <section ref={cartSectionRef} tabIndex={-1} className="pdv-cart-main" aria-label="Carrinho">
           <div className="pdv-cart-header">
             <h4>Carrinho · {cart.reduce((count, item) => count + item.quantity, 0)} {cart.reduce((count, item) => count + item.quantity, 0) === 1 ? 'item' : 'itens'}</h4>
@@ -1314,6 +1343,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
           </div>
 
           <div className="pdv-sale-footer">
+              <style>{`@media (min-width: 768px) and (pointer: fine) { .pdv-checkout-layout .pdv-right { min-width: 0; } .pdv-checkout-layout .pdv-sale-footer { position: sticky; bottom: 0; z-index: 3; background: var(--panel-theme-surface, var(--bg, Canvas)); padding-block: 8px; } .pdv-checkout-layout .pdv-customer-fields { grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); } .pdv-checkout-layout .pdv-cart-table td { padding-block: 6px; } .pdv-checkout-layout .pdv-sale-scroll { min-width: 0; } }`}</style>
               <div className="pdv-total-bar">
                 <span>Total ({priceTableName(priceTable, priceLists)})</span>
                 <strong>{money.format(chargeTotal)}</strong>
@@ -1328,10 +1358,10 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
                   {!rescuedSale && onCreatePreSale && <button type="button" className="module-cancel-btn pdv-checkout-btn pdv-save-order-btn" onClick={() => void handleSaveOrder()} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || hasPendingSale || cartHasWrongBranch}>
                     <ClipboardList size={18} /> {isSavingPreSale ? 'Salvando...' : 'Salvar pedido'}
                   </button>}
-                  <button className="module-submit-btn pdv-checkout-btn" onClick={() => handleCheckout(true)} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || billedSaleBlocked || hasPendingSale || cartHasWrongBranch}>
+                  <button className="module-submit-btn pdv-checkout-btn" data-pdv-shortcut="print" onClick={() => handleCheckout(true)} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || billedSaleBlocked || hasPendingSale || cartHasWrongBranch}>
                     <Printer size={18} /> {isCheckingOut ? 'Finalizando...' : 'Finalizar e imprimir'}
                   </button>
-                  <button className="module-cancel-btn pdv-checkout-btn" onClick={() => handleCheckout(false)} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || billedSaleBlocked || hasPendingSale || cartHasWrongBranch}>
+                  <button className="module-cancel-btn pdv-checkout-btn" data-pdv-shortcut="finish" onClick={() => handleCheckout(false)} disabled={!networkAvailable || cart.length === 0 || isCheckingOut || billedSaleBlocked || hasPendingSale || cartHasWrongBranch}>
                     <Check size={18} /> Finalizar sem imprimir
                   </button>
                 </div>
