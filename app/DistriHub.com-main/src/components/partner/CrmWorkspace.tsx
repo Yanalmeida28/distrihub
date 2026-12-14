@@ -104,7 +104,7 @@ export function CrmWorkspace({ timeZone, initialSegment = 'todos', customers, sa
     catch(cause) {setError(cause && typeof cause==='object' && 'message' in cause ? String(cause.message) : 'Não foi possível concluir.');}
     finally {lock.current=false;setBusy(false);}
   }
-  return <section className="module-card">
+  return <section className="module-card" style={{ marginBlockStart: 16 }}>
     <h4>Acompanhamento de clientes</h4>
     <p>Compras e saldos da filial selecionada. Registrar um retorno não envia uma mensagem ao cliente.</p>
     {error && <p role="alert">{error} <button type="button" onClick={()=>void load()}>Recarregar</button></p>}
