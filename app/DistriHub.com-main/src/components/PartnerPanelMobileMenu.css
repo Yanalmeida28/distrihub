@@ -88,12 +88,13 @@
   }
 
   .partner-panel[data-panel-theme="white"] .partner-mobile-navigation {
-    --mobile-dock-base: #d7e9fa;
-    --mobile-dock-glass: linear-gradient(145deg, rgb(233 246 255 / 94%), rgb(177 213 245 / 91%));
-    --mobile-dock-edge: rgb(62 119 171 / 35%);
+    --mobile-dock-base: #ffffff;
+    --mobile-dock-glass: #ffffff;
+    --mobile-dock-edge: #64748b;
     --mobile-dock-highlight: rgb(255 255 255 / 70%);
     --mobile-dock-text: #17354d;
-    --mobile-dock-selected: linear-gradient(160deg, #216dad, #15528b);
+    --mobile-dock-selected: #e5e7eb;
+    --mobile-dock-selected-text: #0f2236;
     --mobile-dock-focus: #17354d;
   }
 
@@ -254,5 +255,5 @@
   .partner-panel[data-panel-theme="white"] :is(.sidebar-nav-item > svg, .partner-mobile-menu-icon > svg, .partner-mobile-navigation button > svg, .subtab-bar .subtab > svg, .admin-top-navigation button > svg, .settings-category-menu button > svg, .personalization-tabs button > svg):is(.lucide-palette) { color: #be185d; }
   .partner-panel :is(.sidebar-nav-item > svg, .partner-mobile-menu-icon > svg, .partner-mobile-navigation button > svg, .subtab-bar .subtab > svg, .admin-top-navigation button > svg, .settings-category-menu button > svg, .personalization-tabs button > svg):is(.lucide-settings, .lucide-settings-2, .lucide-sliders-horizontal) { color: #a5b4fc; }
   .partner-panel[data-panel-theme="white"] :is(.sidebar-nav-item > svg, .partner-mobile-menu-icon > svg, .partner-mobile-navigation button > svg, .subtab-bar .subtab > svg, .admin-top-navigation button > svg, .settings-category-menu button > svg, .personalization-tabs button > svg):is(.lucide-settings, .lucide-settings-2, .lucide-sliders-horizontal) { color: #4338ca; }
-  .partner-panel[data-panel-theme="white"] .partner-mobile-navigation button[aria-current="page"] > svg { color: var(--mobile-dock-selected-text); }
+
 }
