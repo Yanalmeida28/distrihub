@@ -3399,14 +3399,9 @@ body, .app-shell { background: var(--panel-theme-background, #091724); color: va
   .partner-panel .crm-birthdays-table .whatsapp-btn { min-height: 44px; }
 }
 
-/* Highlight the product under the pointer using the palette's light blue. */
 @media (hover: hover) {
   .partner-panel .product-list-table tbody tr:has(.product-identity):hover > td {
-    background: var(--dh-accent-text, #7bc8ff) !important;
-    color: var(--dh-bg, #091724) !important;
-  }
-  .partner-panel .product-list-table tbody tr:has(.product-identity):hover > td :is(strong, small) {
-    color: var(--dh-bg, #091724) !important;
+    background-color: color-mix(in srgb, var(--dh-accent-text, #7bc8ff) 14%, transparent);
   }
 }
 .partner-panel .pdv-product-card:focus-visible:not(:disabled) {
