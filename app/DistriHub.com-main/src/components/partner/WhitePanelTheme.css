@@ -3,19 +3,19 @@
 body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popover, .sale-actions-menu) {
   --panel-theme-background: #f1f6fc;
   --panel-theme-surface: #fff;
-  --panel-theme-border: #9fb2c8;
-  --panel-white-control-border: #738aa2;
+  --panel-theme-border: #94a3b8;
+  --panel-white-control-border: #64748b;
   --panel-theme-color-scheme: light;
-  --panel-theme-success: #166534;
-  --panel-theme-warning: #8a4008;
-  --panel-theme-danger: #9f1239;
+  --panel-theme-success: #15803d;
+  --panel-theme-warning: #b45309;
+  --panel-theme-danger: #b91c1c;
   --panel-theme-canvas: var(--panel-theme-background);
-  --panel-theme-card: rgb(255 255 255 / 78%);
+  --panel-theme-card: #fff;
   --panel-theme-raised: #e8f1fb;
   --panel-theme-text: #0f2236;
-  --panel-theme-secondary: #566c82;
+  --panel-theme-secondary: #475569;
   --panel-theme-accent: #125ea5;
-  --panel-theme-action: #1673c9;
+  --panel-theme-action: #1565c0;
   --panel-theme-on-accent: #fff;
   --panel-glass-card: var(--panel-theme-card);
   --panel-glass-radius: 18px;
@@ -28,9 +28,9 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
   --dh-blue-soft: color-mix(in srgb, var(--panel-theme-accent) 8%, transparent) !important;
   --dh-blue-soft-strong: color-mix(in srgb, var(--panel-theme-accent) 14%, transparent) !important;
   --dh-blue-border: color-mix(in srgb, var(--panel-theme-accent) 30%, transparent) !important;
-  --dh-success-bg: color-mix(in srgb, var(--panel-theme-success) 9%, var(--panel-theme-surface));
-  --dh-warning-bg: color-mix(in srgb, var(--panel-theme-warning) 9%, var(--panel-theme-surface));
-  --dh-danger-bg: color-mix(in srgb, var(--panel-theme-danger) 9%, var(--panel-theme-surface));
+  --dh-success-bg: color-mix(in srgb, var(--panel-theme-success) 14%, var(--panel-theme-surface));
+  --dh-warning-bg: color-mix(in srgb, var(--panel-theme-warning) 14%, var(--panel-theme-surface));
+  --dh-danger-bg: color-mix(in srgb, var(--panel-theme-danger) 12%, var(--panel-theme-surface));
 }
 
 .partner-panel[data-panel-theme="white"] :is(.pdv-right, .pdv-cash-context, .cash-card),
@@ -116,8 +116,8 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 .partner-panel[data-panel-theme="white"] :is(.rma-status-badge, .wallet-icon):is([data-tone],
   .stock-ok, .stock-low, .stock-empty, .status-success, .status-warning, .status-danger, .status-info,
   .history-status-completed, .history-status-open, .history-status-returned, .history-status-cancelled) {
-  background: color-mix(in srgb, var(--status-tone, var(--dh-text-secondary)) 9%, var(--dh-surface)) !important;
-  border-color: color-mix(in srgb, var(--status-tone, var(--dh-text-secondary)) 30%, var(--dh-surface)) !important;
+  background: color-mix(in srgb, var(--status-tone, var(--dh-text-secondary)) 14%, var(--dh-surface)) !important;
+  border-color: color-mix(in srgb, var(--status-tone, var(--dh-text-secondary)) 45%, var(--dh-surface)) !important;
   color: var(--status-tone, var(--dh-text-secondary)) !important;
 }
 
@@ -126,3 +126,17 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 }
 
 :root[data-panel-loading-theme="white"]:has(#root:empty) { background: var(--panel-theme-background); }
+
+/* White theme only: retain readable neutral text and visible interaction states. */
+.partner-panel[data-panel-theme="white"] :is(.text-green, .text-red) { font-weight: 600; }
+.partner-panel[data-panel-theme="white"] .text-green { color: var(--panel-theme-success) !important; }
+.partner-panel[data-panel-theme="white"] .text-red { color: var(--panel-theme-danger) !important; }
+.partner-panel[data-panel-theme="white"] :is(.sidebar-nav-item, .partner-secondary-btn, .module-action-btn):focus-visible {
+  outline: 2px solid var(--panel-theme-action);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .partner-panel[data-panel-theme="white"] .product-list-table tbody tr:hover > td {
+    background-color: #e7f0ff;
+  }
+}
