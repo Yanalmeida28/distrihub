@@ -149,6 +149,12 @@ function CustomerSearchPicker({ id, customers, customerId, clientType, onSelect 
           <input
             id={id}
             type="text"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={isOpen && query.trim().length > 0}
@@ -250,6 +256,12 @@ function SalespersonSearchPicker({ id, salespeople, salespersonId, onSelect }: {
           <input
             id={id}
             type="text"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={isOpen && query.trim().length > 0}
