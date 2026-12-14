@@ -150,6 +150,9 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
 
       <style>{`
         .settings-category-menu { display: none; }
+        @media (min-width: 768px) {
+          .settings-module > [data-settings-section="security"] > .security-card { margin-block-end: 16px; }
+        }
         @media (max-width: 767px) {
           .settings-module > [data-settings-section="security"] > .security-card { margin-block-end: 12px; }
 
