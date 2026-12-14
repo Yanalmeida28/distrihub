@@ -59,8 +59,8 @@ export function printSale(sale: PrintableSale, format: 'receipt' | 'label', deta
     main { width: ${contentWidth}mm; max-width: 100%; margin: auto; }
     h1 { font-size: ${fontSize + 4}px; text-align: center; }
     p { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-    article { padding: 3mm 0; border-bottom: 1px dashed black; break-inside: avoid; }
-    hr { border: 0; border-top: 1px dashed black; margin: 3mm 0 0; }
+    article { padding: 3mm 0; border-bottom: 1px solid black; break-inside: avoid; }
+    hr { border: 0; border-top: 1px solid black; margin: 3mm 0 0; }
     .label { width: 52mm; min-height: 30mm; padding: 2mm; border: 1px solid black; margin: 2mm auto; }
     button { display: block; margin: 16px auto; padding: 10px; }
     @media print { button { display: none; } }
