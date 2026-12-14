@@ -3,7 +3,7 @@
 body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popover, .sale-actions-menu) {
   --panel-theme-background: #f1f6fc;
   --panel-theme-surface: #fff;
-  --panel-theme-border: #94a3b8;
+  --panel-theme-border: #475569;
   --panel-white-control-border: #64748b;
   --panel-theme-color-scheme: light;
   --panel-theme-success: #166534;
@@ -139,4 +139,12 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
   .partner-panel[data-panel-theme="white"] .product-list-table tbody tr:hover > td {
     background-color: #e7f0ff;
   }
+}
+
+/* Defined card edges in the white theme; semantic alert borders remain independent. */
+.partner-panel[data-panel-theme="white"] :is(.module-card, .report-card, .admin-kpi-card, .bi-hero):not(.bi-alert, .bi-result-status, .bi-notice, [data-tone]) {
+  border: 1px solid var(--panel-theme-border);
+}
+.partner-panel[data-panel-theme="white"] :is(.module-card, .report-card):is(.active, [aria-selected="true"]) {
+  border-color: var(--panel-theme-action);
 }
