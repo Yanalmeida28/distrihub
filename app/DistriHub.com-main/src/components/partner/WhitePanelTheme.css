@@ -189,5 +189,11 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 .partner-panel[data-panel-theme="white"] .bi-module :is(.bi-result-incomplete,.bi-expense-warning) :is(strong,span,p) { color: #92400e !important; opacity: 1 !important; }
 .partner-panel[data-panel-theme="white"] .bi-module :is(.bi-alert-critical,.bi-notice) { background: #fee2e2 !important; color: #991b1b !important; border-color: #b91c1c !important; }
 .partner-panel[data-panel-theme="white"] .bi-module .bi-result-balanced .bi-result-value { color: #475569 !important; }
-.partner-panel[data-panel-theme="white"] .bi-module .bi-result-positive .bi-result-value { color: #166534 !important; }
-.partner-panel[data-panel-theme="white"] .bi-module .bi-result-negative .bi-result-value { color: #b91c1c !important; }
+.partner-panel[data-panel-theme="white"] .bi-module .bi-result-profit .bi-result-value { color: #166534 !important; }
+.partner-panel[data-panel-theme="white"] .bi-module .bi-result-loss .bi-result-value { color: #b91c1c !important; }
+
+/* Match actual result status names and ensure nested mobile labels retain contrast. */
+.partner-panel[data-panel-theme="white"] .bi-module .bi-result-profit { border-inline-start-color: #166534 !important; }
+.partner-panel[data-panel-theme="white"] .bi-module .bi-result-loss { border-inline-start-color: #b91c1c !important; }
+.partner-panel[data-panel-theme="white"] .bi-module .bi-expense-warning > svg { color: #92400e !important; }
+.partner-panel[data-panel-theme="white"] .bi-module :is(.bi-scope,.bi-period,.bi-context-tag,.bi-eyebrow) :is(span,small,svg) { color: inherit !important; opacity: 1 !important; }
