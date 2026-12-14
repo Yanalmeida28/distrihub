@@ -423,3 +423,13 @@
     flex: 1 1 110px;
   }
 }
+
+/* Client toolbar has a separate desktop export group; keep its mobile menu mobile-only. */
+@media (min-width: 768px) {
+  .partner-panel .product-list-toolbar .cadastros-product-exports + .cadastros-product-menu {
+    display: none !important;
+  }
+  .partner-panel .product-list-toolbar .cadastros-product-menu:has(> button[aria-label="Opções de clientes"]) {
+    display: none !important;
+  }
+}
