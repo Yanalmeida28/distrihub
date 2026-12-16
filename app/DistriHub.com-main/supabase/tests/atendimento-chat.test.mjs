@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 
 const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
-const [company, other, branch, sibling, foreign, operator, second, denied, buyer, otherBuyer, quote, wrongBuyer, wrongBranch] = Array.from({ length: 13 }, (_, i) => id(i + 1));
+const [company, other, branch, sibling, foreign, operator, second, denied, buyer, otherBuyer, quote, wrongBuyer, wrongBranch, operatorAuth, deniedAuth] = Array.from({ length: 15 }, (_, i) => id(i + 1));
 
 test('Atendimento scopes access, assignments, history, quotes and test delivery', async () => {
   const db = new PGlite();
@@ -21,7 +21,7 @@ test('Atendimento scopes access, assignments, history, quotes and test delivery'
       CREATE TABLE partner_profiles(id uuid PRIMARY KEY);
       CREATE TABLE partner_branches(id uuid PRIMARY KEY,user_id uuid,is_active boolean DEFAULT true);
       CREATE TABLE partner_customers(id uuid PRIMARY KEY,user_id uuid,branch_id uuid,name text);
-      CREATE TABLE partner_salespeople(id uuid PRIMARY KEY,user_id uuid,branch_id uuid,active boolean,blocked_modules text[],name text);
+      CREATE TABLE partner_salespeople(id uuid PRIMARY KEY,user_id uuid,branch_id uuid,active boolean,blocked_modules text[],name text,auth_user_id uuid);
       CREATE TABLE partner_sales(id uuid PRIMARY KEY,user_id uuid,branch_id uuid,customer_id uuid,status text,total numeric);
       CREATE FUNCTION partner_subscription_private.state(uuid) RETURNS jsonb LANGUAGE sql AS
         'SELECT ''{"can_access":true,"features":["pedidos"]}''::jsonb';
@@ -34,17 +34,19 @@ test('Atendimento scopes access, assignments, history, quotes and test delivery'
       CREATE FUNCTION public.resolve_partner_pdv_operator(staff uuid, credential text, branch uuid)
         RETURNS TABLE(company_id uuid,salesperson_id uuid,branch_id uuid) LANGUAGE sql AS $$
           SELECT auth.uid(),null::uuid,branch WHERE staff IS NULL
+            AND EXISTS(SELECT 1 FROM public.partner_profiles WHERE id=auth.uid())
           UNION ALL SELECT op.user_id,op.id,op.branch_id FROM public.partner_salespeople op
-           WHERE staff=op.id AND credential='1234' AND op.active AND op.user_id=auth.uid()
+           WHERE op.active AND ((staff IS NULL AND op.auth_user_id=auth.uid()) OR
+             (staff=op.id AND credential='1234' AND (op.user_id=auth.uid() OR op.auth_user_id=auth.uid())))
         $$;
       CREATE FUNCTION public.update_partner_salesperson_access(uuid,text,text,numeric,text,text,boolean,uuid,uuid,text,text,text[])
         RETURNS text[] LANGUAGE sql AS $$ SELECT ARRAY['suporte','fiscal'] $$;
       INSERT INTO partner_profiles VALUES ('${company}'),('${other}');
       INSERT INTO partner_branches(id,user_id) VALUES ('${branch}','${company}'),('${sibling}','${company}'),('${foreign}','${other}');
       INSERT INTO partner_salespeople VALUES
-        ('${operator}','${company}','${branch}',true,'{}','Primeiro'),
-        ('${second}','${company}','${branch}',true,'{}','Segundo'),
-        ('${denied}','${company}','${branch}',true,'{atendimento}','Bloqueado');
+        ('${operator}','${company}','${branch}',true,'{}','Primeiro','${operatorAuth}'),
+        ('${second}','${company}','${branch}',true,'{}','Segundo',NULL),
+        ('${denied}','${company}','${branch}',true,'{atendimento}','Bloqueado','${deniedAuth}');
       INSERT INTO partner_customers VALUES
         ('${buyer}','${company}','${branch}','Cliente A'),('${otherBuyer}','${company}','${branch}','Cliente B');
       INSERT INTO partner_sales VALUES
@@ -62,20 +64,38 @@ test('Atendimento scopes access, assignments, history, quotes and test delivery'
     await event('foreign-1', 'incoming', 'foreign');
     await db.exec(await readFile(new URL('../migrations/20261123152117_atendimento_recovery.sql', import.meta.url), 'utf8'));
 
+    await db.exec(await readFile(new URL('../migrations/20261216163239_atendimento_pilot_access.sql', import.meta.url), 'utf8'));
+
     const authenticate = async user => {
       await db.exec('SET ROLE authenticated');
       await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
     };
     await authenticate(company);
-    const call = async (action, input = {}, staff = operator, targetCompany = company, targetBranch = branch) => {
+    const call = async (action, input = {}, staff = operator, targetCompany = company, targetBranch = branch, credential = staff ? '1234' : null) => {
       const result = await db.query('SELECT public.atendimento_workspace($1,$2,$3,$4,$5,$6::jsonb) AS result',
-        [targetCompany, targetBranch, staff, staff ? '1234' : null, action, JSON.stringify(input)]);
+        [targetCompany, targetBranch, staff, credential, action, JSON.stringify(input)]);
       return result.rows[0].result;
     };
     await assert.rejects(call('list', {}, denied), /MODULE_DENIED/);
     await assert.rejects(call('list', {}, operator, company, sibling), /ATENDIMENTO_DENIED/);
     await assert.rejects(call('list', {}, null, other, foreign), /ATENDIMENTO_DENIED/);
     await assert.rejects(event('not-authorized'), /permission denied/);
+    assert.deepEqual(await call('pilot_access', {}, null), { enabled: true });
+    assert.deepEqual(await call('pilot_access', {}, null, company, sibling), { enabled: false });
+    await assert.rejects(call('pilot_access', {}, operator, company, branch, null), /ATENDIMENTO_DENIED/);
+    await assert.rejects(call('pilot_access', {}, denied), /MODULE_DENIED/);
+    await db.exec('RESET ROLE');
+    await authenticate(operatorAuth);
+    assert.deepEqual(await call('pilot_access', {}, operator, company, branch, null), { enabled: true });
+    assert.equal((await call('list', {}, operator, company, branch, null)).rows.length, 1);
+    await assert.rejects(call('pilot_access', {}, second, company, branch, null), /ATENDIMENTO_DENIED/);
+    await assert.rejects(call('pilot_access', {}, operator, other, foreign, null), /ATENDIMENTO_DENIED/);
+    await assert.rejects(call('pilot_access', {}, operator, company, sibling, null), /ATENDIMENTO_DENIED/);
+    await db.exec('RESET ROLE');
+    await authenticate(deniedAuth);
+    await assert.rejects(call('pilot_access', {}, denied, company, branch, null), /MODULE_DENIED/);
+    await db.exec('RESET ROLE');
+    await authenticate(company);
     const list = await call('list');
     assert.equal(list.channel, 'test');
     assert.equal(list.rows.length, 1);

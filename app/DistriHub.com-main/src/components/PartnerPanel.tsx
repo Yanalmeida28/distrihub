@@ -4,6 +4,7 @@ import { OfflineTerminal, type OfflineSale } from './partner/OfflineTerminal';
 import { usePriceLists } from '../hooks/usePriceLists';
 import { PriceListsModule } from './partner/PriceListsModule';
 import { useSupportUnread } from '../hooks/useSupportUnread';
+import { useAtendimentoPilot } from '../hooks/useAtendimentoPilot';
 import { SupportUnreadBadge } from './SupportUnreadBadge';
 import { ModuleBoundary } from './ModuleBoundary';
 import { moduleLoader } from '../lib/moduleLoading';
@@ -499,6 +500,15 @@ export function PartnerPanel({
   const effectiveBranchId = accessLocked ? '' :
     isEmployeeRestricted ? lockedBranchId ?? '' : singleOwnerBranchId ?? selectedBranchId;
   const atendimentoBranch = partner.branches.find(branch => branch.id === effectiveBranchId);
+  const atendimentoPilotEnabled = useAtendimentoPilot({
+    enabled: atendimentoChatEnabled && !accessLocked && deviceSession.ready && !partner.loading &&
+      !!atendimentoBranch && canUseSaasFeature(saas.subscription, 'atendimento'),
+    authUserId: identity?.authUserId,
+    companyId: identity?.companyUserId,
+    branchId: effectiveBranchId,
+    operatorId: pinOperator?.id ?? identity?.salespersonId,
+    credential: pinOperator?.pin,
+  });
   useEffect(() => {
     if (!deviceSession.ready || !effectiveBranchId || partner.loading || (activeTab !== 'pdv' && activeTab !== 'pedidos')) return;
     let active = true;
@@ -612,9 +622,9 @@ export function PartnerPanel({
 
   const blockedTabs = useMemo(() => [...new Set<Tab>([
     ...roleBlockedTabs,
-    ...(!atendimentoBranch || (!atendimentoChatEnabled && (isEmployeeRestricted || pinOperator)) ? ['atendimento' as const] : []),
+    ...(!atendimentoBranch || (!atendimentoPilotEnabled && (isEmployeeRestricted || pinOperator)) ? ['atendimento' as const] : []),
     ...(activeSalesperson?.blocked_modules ?? []).filter((module): module is Tab => allTabs.some(tab => tab.id === module)),
-  ])], [roleBlockedTabs, activeSalesperson?.blocked_modules, isEmployeeRestricted, pinOperator, atendimentoBranch]);
+  ])], [roleBlockedTabs, activeSalesperson?.blocked_modules, isEmployeeRestricted, pinOperator, atendimentoBranch, atendimentoPilotEnabled]);
 
   const fullPersonalization = canUseSaasFeature(saas.subscription, 'white-label');
   const canCustomizeStore = fullPersonalization || (!isEmployeeRestricted && !pinOperator &&
@@ -2755,7 +2765,7 @@ export function PartnerPanel({
 
             {atendimentoBranch && identity?.companyUserId && visitedTabs.has('atendimento') && (
               <div hidden={activeTab !== 'atendimento'}>
-                {renderTab('atendimento', atendimentoChatEnabled ? <AtendimentoChatModule
+                {renderTab('atendimento', atendimentoPilotEnabled ? <AtendimentoChatModule
                   key={`${identity.authUserId}:${identity.companyUserId}:${effectiveBranchId}:${pinOperator?.id ?? identity.salespersonId ?? 'owner'}`}
                   active={activeTab === 'atendimento'}
                   authUserId={identity.authUserId}
