@@ -3,18 +3,22 @@ import { buildOrderQuotePdf } from '../../lib/orderQuotePdf';
 import { supabase } from '../../lib/supabase';
 import type { PartnerCustomer, PartnerSale } from '../../types';
 import './AtendimentoChatModule.css';
+import './PickingModule.css';
+import AtendimentoQuoteBuilder, { type AtendimentoPreSale } from './AtendimentoQuoteBuilder';
+import { pilotOrderRequest } from '../../lib/pilotOrders';
+import type { CustomPriceList } from '../../lib/pdv';
 
 type Conversation = { id: string; phone: string; customer_id: string | null; customer_name: string | null; assignee_name: string | null; state: 'waiting' | 'active' | 'resolved'; mine: boolean; updated_at: string };
 type Message = { position: number; direction: 'incoming' | 'outgoing'; body: string; delivery: 'received' | 'submitted' | 'delivered'; created_at: string };
 type Details = { conversation: Conversation; operators: { id: string; name: string }[]; quotes: { id: string; total: number }[] };
 type Queue = { schemaVersion: number; channel: 'test' | 'unconfigured'; rows: Conversation[] };
 type Attempt = { id: string; text: string };
-type Props = { authUserId: string; companyId: string; branchId: string; branchName: string; companyName?: string; operatorId?: string; credential?: string; customers: PartnerCustomer[]; active: boolean };
+type Props = { authUserId: string; companyId: string; branchId: string; branchName: string; companyName?: string; operatorId?: string; credential?: string; customers: PartnerCustomer[]; active: boolean; priceLists?: readonly CustomPriceList[]; createPreSale?: (sale: AtendimentoPreSale) => Promise<PartnerSale> };
 const labels = { waiting: 'Aguardando', active: 'Em atendimento', resolved: 'Resolvido' };
 const filters = [['all', 'Todas'], ['waiting', 'Aguardando'], ['mine', 'Minhas'], ['resolved', 'Resolvidas']];
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export default function AtendimentoModule({ authUserId, companyId, branchId, branchName, companyName, operatorId, credential, customers, active }: Props) {
+export default function AtendimentoModule({ authUserId, companyId, branchId, branchName, companyName, operatorId, credential, customers, active, priceLists, createPreSale }: Props) {
   const [rows, setRows] = useState<Conversation[]>([]);
   const [channel, setChannel] = useState<'test' | 'unconfigured' | 'unavailable'>();
   const [filter, setFilter] = useState('all');
@@ -41,6 +45,7 @@ export default function AtendimentoModule({ authUserId, companyId, branchId, bra
   const [confirmCustomer, setConfirmCustomer] = useState(false);
   const [quote, setQuote] = useState('');
   const [reference, setReference] = useState('');
+  const [pickingNotice, setPickingNotice] = useState('');
   const [draft, setDraft] = useState('');
   const [attempt, setAttempt] = useState<Attempt>();
   const [sendReady, setSendReady] = useState(false);
@@ -176,7 +181,7 @@ export default function AtendimentoModule({ authUserId, companyId, branchId, bra
       setSelection(row); setMessages([]); setMoreMessages(false); setLoadingHistory(true); setDetails(undefined);
       historyPaged.current = false;
       confirmedPosition.current = undefined;
-      setDraft(''); setError(''); setReference(''); setTarget(''); setCustomer(''); setQuote(''); setConfirmCustomer(false);
+      setDraft(''); setError(''); setReference(''); setPickingNotice(''); setTarget(''); setCustomer(''); setQuote(''); setConfirmCustomer(false);
       setAttempt(undefined); setSendReady(false); setSendNotice('');
     }
     setMobile('thread');
@@ -197,6 +202,14 @@ export default function AtendimentoModule({ authUserId, companyId, branchId, bra
       await rpc(action, { conversationId: id, ...input });
       setTarget(''); setConfirmCustomer(false);
       refresh(value => value + 1);
+    });
+  }
+
+  function sendToPicking() {
+    if (!id || !quote) return;
+    void perform(async () => {
+      const result = await pilotOrderRequest<{state:string}>({companyId,branchId,operatorId,credential}, 'enqueue', {saleId:quote,conversationId:id});
+      setPickingNotice(result.state === 'awaiting_payment' ? 'Pedido na fila. A separação aguarda o pagamento confirmado no PDV.' : 'Pedido encaminhado à central de separação.');
     });
   }
 
@@ -284,6 +297,11 @@ export default function AtendimentoModule({ authUserId, companyId, branchId, bra
           <p>{selected.customer_name ?? 'Cliente sem vínculo'}</p>
           <p>{selected.phone}</p>
           {selected.state === 'active' && selected.mine && <>
+            {<AtendimentoQuoteBuilder key={`${id}:${selected.customer_id??''}`}
+              companyId={companyId} branchId={branchId} operatorId={operatorId} credential={credential}
+              customer={customers.find(item=>item.id===selected.customer_id)} priceLists={priceLists}
+              createPreSale={createPreSale} onCreated={sale=>{setQuote(sale.id);refresh(value=>value+1);setPickingNotice('Pré-venda registrada. Confirme o pedido antes de enviá-lo à separação.');}} />}
+
             <label>Transferir para<select value={target} disabled={busy} onChange={event => setTarget(event.target.value)}>
               <option value="">Selecione o operador</option>{details?.operators.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></label>
@@ -299,6 +317,8 @@ export default function AtendimentoModule({ authUserId, companyId, branchId, bra
               </select></label>
               <button type="button" className="btn-primary" disabled={busy || !quote} onClick={prepareQuote}>Preparar e baixar PDF</button>
               {reference && <p role="status">PDF preparado. Referência {reference}.</p>}
+              {createPreSale && <button type="button" className="btn-secondary" disabled={busy || !quote} onClick={sendToPicking}>Enviar à separação</button>}
+              {pickingNotice && <p role="status">{pickingNotice}</p>}
               <p>Envio do orçamento pelo WhatsApp indisponível.</p>
             </>}
           </>}

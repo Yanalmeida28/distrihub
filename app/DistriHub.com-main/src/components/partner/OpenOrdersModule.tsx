@@ -35,6 +35,7 @@ type Props = {
   onCancelSale: (id: string, operatorId?: string | null, operatorPin?: string | null) => Promise<void>;
   onDeleteSale: (id: string, operatorId?: string | null, operatorPin?: string | null) => Promise<void>;
   onPullToPdv?: (sale: PartnerSale) => void;
+  onSendToPicking?: (saleId: string) => Promise<void>;
 };
 
 const cashierRoles: SalespersonRole[] = ['administrador', 'gerente', 'caixa', 'vendedor'];
@@ -52,12 +53,14 @@ const payStatusLabels: Record<string, { label: string; color: string; tone: stri
   cancelado: { label: 'Cancelado', color: '#fda4af', tone: 'danger' },
 };
 
-export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditPrice, products, onUpdateItems, onUpdateCustomer, sales, customers, salespeople, currentRole, receiptDetails, onFinalizePreSale, onCancelSale, onDeleteSale, onPullToPdv, isActive = true }: Props) {
+export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditPrice, products, onUpdateItems, onUpdateCustomer, sales, customers, salespeople, currentRole, receiptDetails, onFinalizePreSale, onCancelSale, onDeleteSale, onPullToPdv, onSendToPicking, isActive = true }: Props) {
   const mounted = useRef(true);
   const active = useRef(isActive); active.current = isActive;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const canApply = () => mounted.current && active.current;
   const [notice, setNotice] = useState<string | null>(null);
+  const [pickingBusy, setPickingBusy] = useState(false);
+  const pickingLock = useRef(false);
   const [filterError, setFilterError] = useState<string | null>(null);
   const [customerTarget, setCustomerTarget] = useState<PartnerSale | null>(null);
   const [newCustomerId, setNewCustomerId] = useState('');
@@ -510,6 +513,15 @@ export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditP
                           <button className="rma-advance-btn" disabled={busy} onClick={() => onPullToPdv(s)} title="Resgatar para PDV">
                             <ArrowRight size={14} /> Resgatar para PDV
                           </button>
+                        )}
+                        {onSendToPicking && s.status === 'pre_venda' && canChangeCustomer && (
+                          <button type="button" className="rma-advance-btn" disabled={busy || pickingBusy} onClick={() => {
+                            if (pickingLock.current || !canApply()) return;
+                            pickingLock.current = true; setPickingBusy(true); setNotice(null); setFilterError(null);
+                            void onSendToPicking(s.id).then(() => { if (canApply()) setNotice('Pedido encaminhado. A separação aguarda a confirmação do pagamento.'); })
+                              .catch(error => { if (canApply()) setFilterError(error instanceof Error ? error.message : 'Não foi possível encaminhar o pedido.'); })
+                              .finally(() => { pickingLock.current = false; setPickingBusy(false); });
+                          }}>Enviar à separação</button>
                         )}
                         <SaleActionsMenu
                           onShareQuote={!downloadingQuote ? () => { void handleDownloadQuote(s, true); } : undefined}
