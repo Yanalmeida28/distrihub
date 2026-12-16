@@ -25,7 +25,7 @@ const moduleCollections: Record<string, PartnerCollection[]> = {
   caixa: [], os: ['products', 'customers'],
   rma: ['products', 'customers', 'sales', 'rmas'],
   historico: ['customers', 'orders'],
-  suporte: [], 'white-label': [], configuracoes: [],
+  suporte: [], atendimento: ['customers'], 'distrihub-ia': ['customers'], 'white-label': [], configuracoes: [],
   entregas: [], fiscal: ['sales', 'products', 'customers'],
   financeiro: ['invoices', 'customers', 'rmas'],
   relatorios: ['sales', 'products', 'customers', 'invoices', 'movements', 'categories'],

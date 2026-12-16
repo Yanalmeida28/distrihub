@@ -13,6 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import type { ReactNode } from 'react';
 import {
   ArrowLeft,
+  Bot,
   Boxes,
   ShoppingCart,
   Wallet,
@@ -84,6 +85,8 @@ const loadAtendimentoModule = moduleLoader(() => import('./partner/AtendimentoMo
 const AtendimentoModule = lazy(loadAtendimentoModule);
 const AtendimentoChatModule = lazy(moduleLoader(() => import('./partner/AtendimentoChatModule')));
 const PickingModule = lazy(moduleLoader(() => import('./partner/PickingModule')));
+const loadDistriHubIAModule = moduleLoader(() => import('./partner/DistriHubIAModule'));
+const DistriHubIAModule = lazy(loadDistriHubIAModule);
 declare const __ATENDIMENTO_CHAT_ENABLED__: boolean;
 const atendimentoChatEnabled = typeof __ATENDIMENTO_CHAT_ENABLED__ !== 'undefined' && __ATENDIMENTO_CHAT_ENABLED__;
 const loadOpenOrdersModule = moduleLoader(() => import('./partner/OpenOrdersModule').then((module) => ({ default: module.OpenOrdersModule })));
@@ -146,6 +149,7 @@ type Tab =
   | 'historico'
   | 'suporte'
   | 'atendimento'
+  | 'distrihub-ia'
   | 'fiscal'
   | 'administrativo'
   | 'financeiro'
@@ -164,6 +168,7 @@ const tabCodeLoaders: Record<Tab, () => Promise<unknown>> = {
   'historico': loadSalesHistoryModule,
   'suporte': loadSupportChatModule,
   'atendimento': loadAtendimentoModule,
+  'distrihub-ia': loadDistriHubIAModule,
   'fiscal': loadFiscalModule,
   'administrativo': loadAdminModule,
   'financeiro': loadFinancialModule,
@@ -219,6 +224,7 @@ const allTabs: {
     label: 'Atendimento',
     icon: MessageCircle,
   },
+  { id: 'distrihub-ia', label: 'DistriHub IA', icon: Bot },
   {
     id: 'fiscal',
     label: 'Nota Fiscal',
@@ -264,7 +270,7 @@ const allTabs: {
 const MOBILE_MENU_QUERY = '(width < 768px)';
 const sidebarMenuGroups = [
   { title: 'Vendas', tabs: ['pdv', 'caixa', 'pedidos', 'historico'] },
-  { title: 'Operação', tabs: ['cadastros', 'os', 'entregas', 'rma', 'atendimento'] },
+  { title: 'Operação', tabs: ['cadastros', 'os', 'entregas', 'rma', 'atendimento', 'distrihub-ia'] },
   { title: 'Gestão', tabs: ['financeiro', 'fiscal', 'relatorios', 'administrativo', 'white-label', 'configuracoes'] },
   { title: 'Apoio', tabs: ['suporte'] },
 ] satisfies { title: string; tabs: Tab[] }[];
@@ -300,7 +306,7 @@ const mobileTabSections: Record<Tab, PartnerMobileSection> = {
   cadastros: 'cadastros', pdv: 'vender', 'white-label': 'catalogo',
   caixa: 'gestao', pedidos: 'gestao', os: 'gestao', historico: 'gestao', fiscal: 'gestao',
   administrativo: 'gestao', financeiro: 'gestao', rma: 'gestao', relatorios: 'gestao', entregas: 'gestao',
-  configuracoes: 'ajustes', suporte: 'ajustes', atendimento: 'ajustes',
+  configuracoes: 'ajustes', suporte: 'ajustes', atendimento: 'ajustes', 'distrihub-ia': 'ajustes',
 };
 
 function subscribeToMobileMenu(onChange: () => void) {
@@ -628,6 +634,7 @@ export function PartnerPanel({
   const blockedTabs = useMemo(() => [...new Set<Tab>([
     ...roleBlockedTabs,
     ...(!atendimentoBranch || (!atendimentoPilotEnabled && (isEmployeeRestricted || pinOperator)) ? ['atendimento' as const] : []),
+    ...(!atendimentoPilotEnabled || roleBlockedTabs.includes('atendimento') || activeSalesperson?.blocked_modules?.includes('atendimento') ? ['distrihub-ia' as const] : []),
     ...(activeSalesperson?.blocked_modules ?? []).filter((module): module is Tab => allTabs.some(tab => tab.id === module)),
   ])], [roleBlockedTabs, activeSalesperson?.blocked_modules, isEmployeeRestricted, pinOperator, atendimentoBranch, atendimentoPilotEnabled]);
 
@@ -638,9 +645,9 @@ export function PartnerPanel({
     canUseSaasFeature(saas.subscription, 'personalizacao_basica'));
 
   const visibleTabs = useMemo(() => {
-    if (accessLocked) return allTabs.filter(tab => tab.id !== 'atendimento');
+    if (accessLocked) return allTabs.filter(tab => tab.id !== 'atendimento' && tab.id !== 'distrihub-ia');
     return allTabs.filter((tab) =>
-      !blockedTabs.includes(tab.id) && (tab.id === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab.id)),
+      !blockedTabs.includes(tab.id) && (tab.id === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab.id === 'distrihub-ia' ? 'atendimento' : tab.id)),
     );
   }, [blockedTabs, saas.subscription, accessLocked, canCustomizeStore]);
 
@@ -1655,7 +1662,7 @@ export function PartnerPanel({
 
   function preloadTab(tab: Tab) {
     if (accessLocked || !deviceSession.ready) return;
-    if (blockedTabs.includes(tab) || !(tab === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab))) return;
+    if (blockedTabs.includes(tab) || !(tab === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab === 'distrihub-ia' ? 'atendimento' : tab))) return;
     void tabCodeLoaders[tab]().catch(() => {});
     // Hover/focus/touch downloads module code only. Data follows actual
     // navigation, so passing across the menu cannot saturate database reads.
@@ -1684,7 +1691,7 @@ export function PartnerPanel({
 
   function renderTab(tab: Tab, content: ReactNode, instance = '') {
     if (accessLocked || !deviceSession.ready) return null;
-    if (!visitedTabs.has(tab) || blockedTabs.includes(tab) || !(tab === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab))) return null;
+    if (!visitedTabs.has(tab) || blockedTabs.includes(tab) || !(tab === 'white-label' ? canCustomizeStore : canUseSaasFeature(saas.subscription, tab === 'distrihub-ia' ? 'atendimento' : tab))) return null;
     return (
       <div key={tab + instance} hidden={activeTab !== tab}>
         <ModuleBoundary>
@@ -1940,7 +1947,7 @@ export function PartnerPanel({
         onClick: () => openMobileModule('pedidos', undefined, true) }] : []),
       ...moduleItems(['white-label']),
     ]];
-    return [moduleItems(['configuracoes', 'atendimento', 'suporte']), [
+    return [moduleItems(['distrihub-ia', 'configuracoes', 'atendimento', 'suporte']), [
       { id: 'ajuda', label: 'Ajuda', icon: BookOpen, onClick: () => {
         mobileReturnDirectory.current = 'ajustes';
         setMobileDirectory(null);
@@ -2780,11 +2787,50 @@ export function PartnerPanel({
               </div>
             )}
 
+            {atendimentoPilotEnabled && atendimentoBranch && identity?.companyUserId && visitedTabs.has('distrihub-ia') && (
+              <div hidden={activeTab !== 'distrihub-ia'}>
+                {renderTab('distrihub-ia', <DistriHubIAModule
+                  key={pickingKey}
+                  companyId={identity.companyUserId}
+                  branchId={effectiveBranchId}
+                  branchName={atendimentoBranch.name}
+                  operatorId={pinOperator?.id ?? identity.salespersonId}
+                  credential={pinOperator?.pin}
+                  active={activeTab === 'distrihub-ia' && !openMobileDirectory && !helpOpen && !partner.loading && partner.resourcesReady !== false}
+                  canPick={!blockedTabs.includes('pedidos') && canUseSaasFeature(saas.subscription, 'pedidos')}
+                  openOrders={!blockedTabs.includes('pedidos') && canUseSaasFeature(saas.subscription, 'pedidos') ? () => {
+                    setPickingScope('');
+                    handleTabClick('pedidos');
+                  } : undefined}
+                  renderConversations={chatActive => <AtendimentoChatModule
+                    authUserId={identity.authUserId}
+                    companyId={identity.companyUserId}
+                    companyName={partner.profile?.name}
+                    branchId={effectiveBranchId}
+                    branchName={atendimentoBranch.name}
+                    operatorId={pinOperator?.id ?? identity.salespersonId ?? undefined}
+                    credential={pinOperator?.pin}
+                    active={chatActive}
+                    customers={partner.customers.filter(customer => customer.user_id === identity.companyUserId && (!customer.branch_id || customer.branch_id === effectiveBranchId))}
+                    priceLists={priceLists.lists}
+                    createPreSale={!blockedTabs.includes('pdv') && !blockedTabs.includes('pedidos') && canUseSaasFeature(saas.subscription, 'pdv') && canUseSaasFeature(saas.subscription, 'pedidos') ? handleCreatePreSale : undefined}
+                  />}
+                  renderPicking={pickingActive => <PickingModule
+                    companyId={identity.companyUserId}
+                    branchId={effectiveBranchId}
+                    operatorId={pinOperator?.id ?? identity.salespersonId}
+                    credential={pinOperator?.pin}
+                    active={pickingActive}
+                  />}
+                />)}
+              </div>
+            )}
+
             {atendimentoBranch && identity?.companyUserId && visitedTabs.has('atendimento') && (
               <div hidden={activeTab !== 'atendimento'}>
                 {renderTab('atendimento', atendimentoPilotEnabled ? <AtendimentoChatModule
                   key={`${identity.authUserId}:${identity.companyUserId}:${effectiveBranchId}:${pinOperator?.id ?? identity.salespersonId ?? 'owner'}`}
-                  active={activeTab === 'atendimento'}
+                  active={activeTab === 'atendimento' && !openMobileDirectory && !helpOpen && !partner.loading && partner.resourcesReady !== false}
                   authUserId={identity.authUserId}
                   companyId={identity.companyUserId}
                   companyName={partner.profile?.name}
