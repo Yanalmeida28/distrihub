@@ -93,7 +93,7 @@ test('Atendimento preserves selection and drafts when history fails and recovers
     await act(async () => tree.root.findByProps({ className: 'atendimento-row' }).props.onClick());
     assert.equal(sendCount, 1);
     assert.equal(storage.size, 0);
-    assert.ok(JSON.stringify(tree.toJSON()).includes('Envio aceito pelo provedor'));
+    assert.ok(JSON.stringify(tree.toJSON()).includes('Mensagem de teste registrada'));
     const button = label => tree.root.findAllByType('button').find(item => item.props.children === label);
     queue = [...Array.from({ length: 25 }, (_, index) => ({ ...conversation, id: `other-${index}`, customer_name: `Contato ${index}` })), conversation];
     await act(async () => button('Minhas').props.onClick());

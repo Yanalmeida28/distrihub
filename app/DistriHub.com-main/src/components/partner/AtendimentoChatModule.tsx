@@ -213,7 +213,7 @@ export default function AtendimentoModule({ authUserId, companyId, branchId, bra
   return <section className="module-card atendimento" aria-label="Atendimento">
     <header className="atendimento-header">
       <div><h2>Atendimento</h2><p>{branchName}</p></div>
-      {channel && <strong>{channel === 'test' ? 'Canal de teste' : channel === 'unavailable' ? 'Estrutura do banco indisponível' : 'Canal não configurado'}</strong>}
+      {channel && <strong>{channel === 'test' ? 'Canal de teste · sem WhatsApp real' : channel === 'unavailable' ? 'Estrutura do banco indisponível' : 'Canal não configurado'}</strong>}
     </header>
     {error && <div role="alert">{error} <button type="button" className="btn-secondary" onClick={() => { setError(''); refresh(value => value + 1); }}>Tentar novamente</button></div>}
     {channel !== 'unavailable' && <div className="atendimento-chat" data-mobile={mobile}>
@@ -325,5 +325,5 @@ function readAttempt(key: string): Attempt | undefined {
 }
 
 function deliveryLabel(delivery: Message['delivery']) {
-  return delivery === 'delivered' ? 'Entrega confirmada · teste' : 'Envio aceito pelo provedor · teste';
+  return delivery === 'delivered' ? 'Entrega simulada · teste' : 'Mensagem de teste registrada';
 }
