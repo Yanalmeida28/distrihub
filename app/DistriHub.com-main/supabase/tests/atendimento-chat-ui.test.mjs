@@ -55,7 +55,8 @@ test('Atendimento preserves selection and drafts when history fails and recovers
     setTimeout: callback => { timers.set(++counter, callback); return counter; },
     clearTimeout: id => timers.delete(id),
     require: name => {
-      if (name.endsWith('.css') || name.endsWith('orderQuotePdf')) return {};
+      if (name.endsWith('.css') || name.endsWith('orderQuotePdf') || name.endsWith('/pilotOrders')) return {};
+      if (name.endsWith('AtendimentoQuoteBuilder')) return { default: () => null };
       if (name.endsWith('/supabase')) return { supabase: { rpc: (...args) => ({
         abortSignal: () => request(...args), then: (resolve, reject) => request(...args).then(resolve, reject),
       }) } };

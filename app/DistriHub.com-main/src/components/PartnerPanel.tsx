@@ -5,6 +5,7 @@ import { usePriceLists } from '../hooks/usePriceLists';
 import { PriceListsModule } from './partner/PriceListsModule';
 import { useSupportUnread } from '../hooks/useSupportUnread';
 import { useAtendimentoPilot } from '../hooks/useAtendimentoPilot';
+import { pilotOrderRequest } from '../lib/pilotOrders';
 import { SupportUnreadBadge } from './SupportUnreadBadge';
 import { ModuleBoundary } from './ModuleBoundary';
 import { moduleLoader } from '../lib/moduleLoading';
@@ -82,6 +83,7 @@ const SettingsModule = lazy(loadSettingsModule);
 const loadAtendimentoModule = moduleLoader(() => import('./partner/AtendimentoModule'));
 const AtendimentoModule = lazy(loadAtendimentoModule);
 const AtendimentoChatModule = lazy(moduleLoader(() => import('./partner/AtendimentoChatModule')));
+const PickingModule = lazy(moduleLoader(() => import('./partner/PickingModule')));
 declare const __ATENDIMENTO_CHAT_ENABLED__: boolean;
 const atendimentoChatEnabled = typeof __ATENDIMENTO_CHAT_ENABLED__ !== 'undefined' && __ATENDIMENTO_CHAT_ENABLED__;
 const loadOpenOrdersModule = moduleLoader(() => import('./partner/OpenOrdersModule').then((module) => ({ default: module.OpenOrdersModule })));
@@ -500,6 +502,7 @@ export function PartnerPanel({
   const effectiveBranchId = accessLocked ? '' :
     isEmployeeRestricted ? lockedBranchId ?? '' : singleOwnerBranchId ?? selectedBranchId;
   const atendimentoBranch = partner.branches.find(branch => branch.id === effectiveBranchId);
+  const [pickingScope, setPickingScope] = useState('');
   const atendimentoPilotEnabled = useAtendimentoPilot({
     enabled: atendimentoChatEnabled && !accessLocked && deviceSession.ready && !partner.loading &&
       !!atendimentoBranch && canUseSaasFeature(saas.subscription, 'atendimento'),
@@ -509,6 +512,8 @@ export function PartnerPanel({
     operatorId: pinOperator?.id ?? identity?.salespersonId,
     credential: pinOperator?.pin,
   });
+  const pickingKey = `${identity?.authUserId}:${identity?.companyUserId}:${effectiveBranchId}:${pinOperator?.id??identity?.salespersonId??'owner'}`;
+  const pickingVisible = atendimentoPilotEnabled && pickingScope === pickingKey;
   useEffect(() => {
     if (!deviceSession.ready || !effectiveBranchId || partner.loading || (activeTab !== 'pdv' && activeTab !== 'pedidos')) return;
     let active = true;
@@ -1346,6 +1351,7 @@ export function PartnerPanel({
       customer_name: string;
       items: SaleItem[];
       total: number;
+      freight_fee?: number;
       customer_type: CustomerType;
       delivery_type: DeliveryType;
       payment_method?: string | null;
@@ -2352,6 +2358,13 @@ export function PartnerPanel({
               {mobileNavigationEnabled && activeTab === 'pedidos' && catalogOrdersShortcut && !openMobileDirectory &&
                 <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} />}
               <div hidden={mobileNavigationEnabled && catalogOrdersShortcut}>
+              {atendimentoPilotEnabled && identity?.companyUserId && <div className="module-card" style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}}>
+                <button type="button" className={pickingVisible?'btn-secondary':'btn-primary'} onClick={()=>setPickingScope('')}>Pedidos</button>
+                <button type="button" className={pickingVisible?'btn-primary':'btn-secondary'} onClick={()=>setPickingScope(pickingKey)}>Separação</button>
+              </div>}
+              {pickingVisible && identity?.companyUserId ? <PickingModule key={pickingKey}
+                companyId={identity.companyUserId} branchId={effectiveBranchId} operatorId={pinOperator?.id??identity.salespersonId}
+                credential={pinOperator?.pin} active={activeTab==='pedidos'&&!openMobileDirectory&&!catalogOrdersShortcut} /> : <>
               {!mobileMenu && <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} />}
               <OpenOrdersModule priceLists={priceLists.lists} catalogOrders={mobileMenu && !catalogOrdersShortcut ? <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} compact /> : undefined} timeZone={storeSettings.personalization?.business_time_zone}
                 key={`${identity?.authUserId}:${identity?.companyUserId}:${effectiveBranchId}`}
@@ -2389,6 +2402,10 @@ export function PartnerPanel({
                 onFinalizePreSale={
                   handleFinalizePreSale
                 }
+                onSendToPicking={atendimentoPilotEnabled && identity?.companyUserId ? async saleId=>{
+                  await pilotOrderRequest({companyId:identity.companyUserId,branchId:effectiveBranchId,
+                    operatorId:pinOperator?.id??identity.salespersonId,credential:pinOperator?.pin},'enqueue',{saleId});
+                }:undefined}
                 onCancelSale={async (id, supervisorId, supervisorPin) => {
                   const { operatorId, operatorPin } = getOperatorContext();
                   await partner.mutateOpenOrder(id, 'cancel', operatorId, operatorPin, supervisorId, supervisorPin);
@@ -2397,7 +2414,7 @@ export function PartnerPanel({
                   const { operatorId, operatorPin } = getOperatorContext();
                   await partner.mutateOpenOrder(id, 'delete', operatorId, operatorPin, supervisorId, supervisorPin);
                 }}
-              /></div></>)}
+              /></>}</div></>)}
               </div>
             )}
 
@@ -2776,6 +2793,9 @@ export function PartnerPanel({
                   operatorId={pinOperator?.id ?? identity.salespersonId ?? undefined}
                   credential={pinOperator?.pin}
                   customers={partner.customers.filter(customer => customer.user_id === identity.companyUserId && (!customer.branch_id || customer.branch_id === effectiveBranchId))}
+                  priceLists={priceLists.lists}
+                  createPreSale={!blockedTabs.includes('pdv') && !blockedTabs.includes('pedidos') && canUseSaasFeature(saas.subscription,'pdv') ? handleCreatePreSale : undefined}
+
                 /> : <AtendimentoModule
                   key={`${identity?.companyUserId}:${effectiveBranchId}`}
                   branchName={partner.branches.find(branch => branch.id === effectiveBranchId)?.name}
