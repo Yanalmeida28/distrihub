@@ -219,3 +219,10 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 .partner-panel[data-panel-theme="white"] .product-list-table :is(.product-code-highlight, .product-price-highlight) {
   color: var(--panel-theme-accent);
 }
+
+/* Make profitability status readable on white without changing darker palettes. */
+.partner-panel[data-panel-theme="white"] .product-profit-card.is-profit .product-profit-total dd { color: var(--panel-theme-success); }
+.partner-panel[data-panel-theme="white"] .product-profit-card.is-loss { border-top-color: var(--panel-theme-danger); }
+.partner-panel[data-panel-theme="white"] .product-profit-card.is-loss .product-profit-total dd,
+.partner-panel[data-panel-theme="white"] .product-profit-card .product-profit-loss { color: var(--panel-theme-danger); }
+.partner-panel[data-panel-theme="white"] .product-profit-preview > .product-profit-cost-notice { color: var(--panel-theme-warning); }

@@ -56,3 +56,17 @@ test('product model and price highlights are scoped to white theme with adequate
   assert.ok(accent && contrast(accent, '#ffffff') >= 4.5);
   assert.ok(contrast(accent, '#e7f0ff') >= 4.5);
 });
+
+test('profitability gains, losses and missing-cost notice use contrasting colors in the white theme', async () => {
+  const css = await readFile(new URL('../../src/components/partner/WhitePanelTheme.css', import.meta.url), 'utf8');
+  const prefix = '.partner-panel[data-panel-theme="white"] ';
+  for (const [selector, token] of [
+    ['.product-profit-card.is-profit .product-profit-total dd', 'success'],
+    ['.product-profit-card .product-profit-loss', 'danger'],
+    ['.product-profit-preview > .product-profit-cost-notice', 'warning'],
+  ]) {
+    assert.ok(css.includes(prefix + selector + ' { color: var(--panel-theme-' + token + '); }'));
+    const foreground = css.match(new RegExp('--panel-theme-' + token + ':\\s*(#[a-f0-9]{6});', 'i'))?.[1];
+    assert.ok(foreground && contrast(foreground, '#ffffff') >= 4.5);
+  }
+});

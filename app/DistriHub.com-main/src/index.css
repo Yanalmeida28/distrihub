@@ -3096,9 +3096,12 @@ body, .app-shell { background: var(--panel-theme-background, #091724); color: va
 .product-profit-card dt { color: var(--panel-theme-secondary, #b8ccdc); font-size: 12px; }
 .product-profit-card dd { margin: 0; text-align: right; color: var(--panel-theme-text, #edf5fc); font-weight: 700; font-size: 13px; }
 .product-profit-card .product-profit-total { padding-top: 10px; border-top: 1px solid var(--panel-theme-border, #29465f); }
-.product-profit-card .product-profit-total dd { color: #4ade80; font-size: 17px; }
+.product-profit-card .product-profit-total dd { font-size: 17px; }
+.product-profit-card.is-profit .product-profit-total dd { color: #4ade80; }
+.product-profit-grid > .product-profit-card:nth-child(3):last-child { grid-column: 1 / -1; }
 .product-profit-card small { display: block; margin-top: 10px; }
 .product-profit-preview > p { margin: 0; font-size: 12px; color: var(--panel-theme-secondary, #b8ccdc); line-height: 1.5; }
+.product-profit-preview > .product-profit-cost-notice { padding: 12px; border: 1px solid var(--panel-theme-border, #29465f); border-radius: 10px; }
 .product-profit-card.is-loss { border-top-color: #fda4af; }
 .product-profit-card.is-loss .product-profit-total dd, .product-profit-card .product-profit-loss { color: #fda4af; }
 @media (max-width: 600px) { .product-profit-grid { grid-template-columns: minmax(0, 1fr); } }

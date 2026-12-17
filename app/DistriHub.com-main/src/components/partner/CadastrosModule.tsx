@@ -690,7 +690,7 @@ function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsSer
             </label>
           </div>
           <label>Preço Premium (opcional)<input aria-label="Preço Premium" type="number" min="0" max="99999999.99" step="0.01" value={premium} onChange={event => setPremium(event.target.value)} placeholder="Não configurado" /></label>
-          <ProductProfitPreview cost={cost} retail={sale} wholesale={wholesale} />
+          <ProductProfitPreview cost={cost} retail={sale} wholesale={wholesale} premium={premium} />
           </section>
           <section className="product-form-section">
             <h4>Estoque e categoria</h4>
@@ -1016,7 +1016,7 @@ function ProductEditModal({ suppliersReady = true, product, categories, supplier
           <h4>Preços e rentabilidade</h4>
           <div className="form-row"><label>Preço de custo<input type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} /></label><label>Preço varejo<input type="number" min="0" step="0.01" value={sale} onChange={(e) => setSale(e.target.value)} required /></label><label>Preço atacado<input type="number" min="0" step="0.01" value={wholesale} onChange={(e) => setWholesale(e.target.value)} /></label></div>
           <label>Preço Premium (opcional)<input aria-label="Preço Premium" type="number" min="0" max="99999999.99" step="0.01" value={premium} onChange={event => setPremium(event.target.value)} placeholder="Não configurado" /></label>
-          <ProductProfitPreview cost={cost} retail={sale} wholesale={wholesale} />
+          <ProductProfitPreview cost={cost} retail={sale} wholesale={wholesale} premium={premium} />
           <div className="form-row"><label>Estoque<input type="number" min="0" step="1" disabled={!controlStock} value={stock} onChange={(e) => setStock(e.target.value)} /></label><label>Estoque mínimo<input type="number" min="0" step="1" disabled={!controlStock} value={minStock} onChange={(e) => setMinStock(e.target.value)} /></label><label>Categoria<select value={category} onChange={(e) => setCategory(e.target.value)}><option value="">Selecione...</option>{categories.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label></div>
           {!suppliersReady && <p role="status">Aguarde o carregamento dos fornecedores para salvar. Se houver falha, use Sincronizar no painel.</p>}
           <SupplierField suppliers={suppliers} value={supplierId} onChange={setSupplierId} onAdd={onAddSupplier} disabled={saving || !suppliersReady} onBusyChange={setSupplierSaving} />
