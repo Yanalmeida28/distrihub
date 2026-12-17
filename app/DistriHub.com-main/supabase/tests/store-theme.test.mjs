@@ -39,3 +39,12 @@ test('texto mantém contraste em cores claras, escuras e saturadas', () => {
 test('destaques suaves acompanham a cor escolhida', () => {
   assert.equal(exports.storeTheme('#199863')['--dh-blue-soft'], 'rgba(25,152,99,0.08)');
 });
+
+test('white-theme edit and restock modal headers use readable foreground on white', async () => {
+  const css = await readFile(new URL('../../src/components/partner/WhitePanelTheme.css', import.meta.url), 'utf8');
+  assert.match(css, /\.partner-panel\[data-panel-theme="white"\] \.modal-header h4\s*\{\s*color:\s*var\(--panel-theme-text\);\s*\}/);
+  const foreground = css.match(/--panel-theme-text:\s*(#[a-f0-9]{6});/i)?.[1];
+  const rawSurface = css.match(/--panel-theme-surface:\s*(#[a-f0-9]{3,6});/i)?.[1];
+  const surface = exports.normalizeColor(rawSurface);
+  assert.ok(foreground && rawSurface && contrast(foreground, surface) >= 4.5);
+});
