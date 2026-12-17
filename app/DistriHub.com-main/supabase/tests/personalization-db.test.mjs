@@ -136,3 +136,15 @@ test('professional accounts can save supported themes alongside receipt and logo
   await assert.rejects(sql("UPDATE store_settings_v2 SET personalization=jsonb_set(personalization,'{panel}','{\"theme\":\"white\"}') WHERE user_id=$1", [owner]), /Enterprise/);
   await assert.rejects(sql("UPDATE store_settings_v2 SET personalization=personalization-'catalog' WHERE user_id=$1", [owner]), /Enterprise/);
 });
+
+test('basic-plan owner can save the operational PDV mode without changing visual settings; other accounts cannot', async () => {
+  await login(owner);
+  const before=(await sql('SELECT personalization FROM store_settings_v2 WHERE user_id=$1',[owner])).rows[0].personalization;
+  for(const mode of [true,false]){
+    const result=await sql("UPDATE store_settings_v2 SET personalization=jsonb_set(personalization,'{pdv_separate_repeated_products}',to_jsonb($2::boolean)) WHERE user_id=$1 RETURNING personalization",[owner,mode]);
+    assert.deepEqual(result.rows[0].personalization,{...before,pdv_separate_repeated_products:mode});
+  }
+  await assert.rejects(sql("UPDATE store_settings_v2 SET personalization=jsonb_set(personalization,'{pdv}',$2::jsonb) WHERE user_id=$1",[owner,JSON.stringify({barcode_scanner_enabled:false})]),/Enterprise/);
+  await login(other);
+  assert.equal((await sql("UPDATE store_settings_v2 SET personalization=jsonb_set(personalization,'{pdv_separate_repeated_products}','true') WHERE user_id=$1 RETURNING id",[owner])).rows.length,0);
+});

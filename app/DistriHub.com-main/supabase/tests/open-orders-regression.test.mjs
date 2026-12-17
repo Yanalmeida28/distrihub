@@ -179,3 +179,15 @@ test('open order editor keeps independent prices and removes only the selected l
  assert.equal(saved.id,order.id);
  assert.deepEqual(JSON.parse(JSON.stringify(saved.items)),[{...sale.items[0]},{...sale.items[0],unit_price:80}]);
 });
+
+test('open order product selection follows the company mode without merging differently priced lines',async()=>{
+ for(const separateRepeatedProducts of [false,true]){
+  await act(async()=>{view=TestRenderer.create(React.createElement(editor.OpenOrderItemsEditor,{canEditPrice:true,separateRepeatedProducts,sale,products:[product],onSave:async()=>{},onClose(){}}));});
+  await act(async()=>view.root.findByProps({'aria-label':'Buscar produto'}).props.onChange({target:{value:'Produto'}}));
+  await act(async()=>view.root.findByProps({className:'open-order-editor-results'}).findByType('button').props.onClick());
+  const rows=view.root.findAllByProps({className:'pdv-cart-item'});
+  assert.equal(rows.length,separateRepeatedProducts?2:1);
+  assert.deepEqual(rows.map(row=>row.findByType('b').children[0]),separateRepeatedProducts?['1','1']:['2']);
+  await act(async()=>view.unmount());view=null;
+ }
+});

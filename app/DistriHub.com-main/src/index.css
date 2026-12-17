@@ -4451,3 +4451,13 @@ body:has(.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="w
 @media (width < 768px) {
   .partner-panel .pdv-cart-table .pdv-split-price { min-height: 29px; font-size: 11px; padding: 3px 5px; }
 }
+
+/* Checkout configuration uses the shared switch and theme tokens. */
+.partner-panel .pdv-cart-mode-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  color: var(--panel-theme-text, inherit); cursor: pointer; margin: 12px 0;
+}
+.partner-panel .pdv-cart-mode-toggle > span:first-child { min-width: 0; }
+.partner-panel .pdv-cart-mode-toggle small { display: block; margin-top: 4px; color: var(--panel-theme-secondary, #adc2d6); }
+.partner-panel .pdv-cart-mode-toggle .toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid var(--panel-theme-accent, #3b9bed); outline-offset: 3px; }
+.partner-panel .pdv-cart-mode-toggle .toggle-switch input:disabled + .toggle-slider { opacity: .6; cursor: wait; }

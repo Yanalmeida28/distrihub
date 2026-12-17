@@ -265,6 +265,47 @@ test('first settings save falls back to an owner-scoped insert and confirms the 
  await act(async()=>h.current.updateStoreSettings({service_warranty_terms:'Primeiro termo'}));
  assert.deepEqual(writes.map(value=>value.type),['update','upsert']);assert.equal(writes[1].value.user_id,'owner');assert.equal(h.current.settings.service_warranty_terms,'Primeiro termo');
 });
+
+test('PDV repeat configuration merges server preferences and ignores stale modes in visual saves',async()=>{
+ let persisted={id:'settings',user_id:'owner',personalization:{receipt:{font_size:14},pdv:{camera_scanner_enabled:true}}};
+ const writes=[];let conflict=false;
+ const h=await harness({readResult:(table,fallback,mutation,query)=>{
+  if(table!=='store_settings_v2')return fallback;
+  if(!mutation)return {data:persisted,error:null};
+  writes.push({mutation,filters:query.filters});
+  if(conflict)return {data:null,error:null};
+  persisted={...persisted,...JSON.parse(JSON.stringify(mutation.value))};return {data:persisted,error:null};
+ }});
+ await act(async()=>h.current.updateStoreSettings({}, {pdvSeparateRepeatedProducts:true}));
+ assert.deepEqual(persisted.personalization,{receipt:{font_size:14},pdv:{camera_scanner_enabled:true},pdv_separate_repeated_products:true});
+ assert.equal(h.current.settings.personalization.pdv_separate_repeated_products,true);
+ assert.equal(writes[0].filters.find(([key])=>key==='user_id')[1],'owner');
+ assert.deepEqual(JSON.parse(writes[0].filters.find(([key])=>key==='personalization')[1]),{receipt:{font_size:14},pdv:{camera_scanner_enabled:true}});
+ await act(async()=>h.current.updateStoreSettings({personalization:{receipt:{font_size:16},pdv:{camera_scanner_enabled:true},pdv_separate_repeated_products:false}}));
+ assert.equal(persisted.personalization.pdv_separate_repeated_products,true);
+ assert.equal(persisted.personalization.receipt.font_size,16);
+ conflict=true;
+ await act(async()=>assert.rejects(h.current.updateStoreSettings({}, {pdvSeparateRepeatedProducts:false}),/outro dispositivo/));
+ assert.equal(h.current.settings.personalization.pdv_separate_repeated_products,true);
+ assert.equal(writes.length,3);
+});
+
+test('PDV repeat configuration refuses an unreadable settings row and inserts safely on first save',async()=>{
+ let failure=true;const writes=[];
+ const h=await harness({readResult:(table,fallback,mutation)=>{
+  if(table!=='store_settings_v2')return fallback;
+  if(!mutation)return failure?{data:null,error:{message:'Falha na leitura'}}:{data:null,error:null};
+  writes.push(mutation);return {data:{id:'settings',...JSON.parse(JSON.stringify(mutation.value))},error:null};
+ }});
+ await act(async()=>assert.rejects(h.current.updateStoreSettings({}, {pdvSeparateRepeatedProducts:true}),e=>e.message==='Falha na leitura'));
+ assert.equal(writes.length,0);
+ failure=false;
+ await act(async()=>h.current.updateStoreSettings({}, {pdvSeparateRepeatedProducts:true}));
+ assert.equal(writes[0].type,'insert');
+ assert.equal(writes[0].value.user_id,'owner');
+ assert.equal(h.current.settings.personalization.pdv_separate_repeated_products,true);
+});
+
 afterEach(async()=>{if(renderer) await act(async()=>renderer.unmount());renderer=null;});
 async function harness({initialSales=[],initialInvoices=[],initialCustomers=[],initialProducts=[],rpc,values=new Map(),sessionValues=values,online=true,readResult,branchId=null,resourceScope=null,identity: suppliedIdentity,storageClient}={}) {
   const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
@@ -285,7 +326,7 @@ async function harness({initialSales=[],initialInvoices=[],initialCustomers=[],i
     queries.push(table); let first=0,last=499; let mutation; const filters=[];queryFilters.push({table,filters});
     let includedIds;
     const q={select(){return q;},eq(column,value){filters.push([column,value]);return q;},in(column,values){filters.push([column,values]);if(column==='id')includedIds=values;return q;},gte(){return q;},order(){return q;},limit(){return q;},range(from,to){first=from;last=to;return q;},
-      update(value){mutation={type:'update',value};return q;},upsert(value){mutation={type:'upsert',value};return q;},
+      update(value){mutation={type:'update',value};return q;},insert(value){mutation={type:'insert',value};return q;},upsert(value){mutation={type:'upsert',value};return q;},
       maybeSingle(){return Promise.resolve(readResult?.(table,{data:null,error:null},mutation,{filters,first,last})??{data:null,error:null});},
       single(){return Promise.resolve(readResult?.(table,{data:null,error:null},mutation,{filters,first,last})??{data:null,error:null});},
       then(resolve,reject){const rows=initial[table]??[];const fallback={data:(includedIds?rows.filter(({id})=>includedIds.includes(id)):rows).slice(first,last+1),error:null};return Promise.resolve(readResult?.(table,fallback,mutation,{filters,first,last})??fallback).then(resolve,reject);}};

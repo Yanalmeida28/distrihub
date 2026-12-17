@@ -359,6 +359,8 @@ export interface CatalogPreferences {
 }
 
 export interface StorePersonalization {
+  // Operational checkout preference available to every plan, separate from visual PDV settings.
+  pdv_separate_repeated_products?: boolean;
   business_time_zone?: string;
   receipt?: Partial<ReceiptPreferences>;
   panel?: Partial<PanelPreferences>;

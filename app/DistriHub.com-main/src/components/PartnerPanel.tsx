@@ -1630,6 +1630,11 @@ export function PartnerPanel({
   const storeSettings =
     partner.settings ??
     defaultSettings;
+  const separateRepeatedProducts = storeSettings.personalization?.pdv_separate_repeated_products === true;
+  const saveRepeatedProductsMode = async (enabled: boolean) => {
+    if (isEmployeeRestricted || pinOperator || !identity?.companyUserId) throw new Error('Apenas o proprietário pode alterar esta configuração.');
+    await partner.updateStoreSettings({}, { pdvSeparateRepeatedProducts: enabled });
+  };
 
   if (identityError) {
     return (
@@ -2283,6 +2288,7 @@ export function PartnerPanel({
                 canEditPrice={effectiveRole === 'gerente' || ((!isEmployeeRestricted || Boolean(pinOperator)) && effectiveRole === 'administrador') || (['vendedor','caixa','atendente'].includes(effectiveRole) && activeSalesperson?.can_edit_sale_price === true)}
                 key={`${pdvRevision}:${effectiveBranchId}`}
                 hasPendingSale={Boolean(partner.pendingSale)}
+                separateRepeatedProducts={separateRepeatedProducts}
                 barcodeScannerEnabled={storeSettings.personalization?.pdv?.barcode_scanner_enabled !== false}
                 cameraScannerEnabled={storeSettings.personalization?.pdv?.camera_scanner_enabled === true}
                 products={
@@ -2373,7 +2379,7 @@ export function PartnerPanel({
                 companyId={identity.companyUserId} branchId={effectiveBranchId} operatorId={pinOperator?.id??identity.salespersonId}
                 credential={pinOperator?.pin} active={activeTab==='pedidos'&&!openMobileDirectory&&!catalogOrdersShortcut} /> : <>
               {!mobileMenu && <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} />}
-              <OpenOrdersModule priceLists={priceLists.lists} catalogOrders={mobileMenu && !catalogOrdersShortcut ? <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} compact /> : undefined} timeZone={storeSettings.personalization?.business_time_zone}
+              <OpenOrdersModule separateRepeatedProducts={separateRepeatedProducts} priceLists={priceLists.lists} catalogOrders={mobileMenu && !catalogOrdersShortcut ? <CatalogOrdersModule companyId={identity?.companyUserId ?? null} branchId={effectiveBranchId} compact /> : undefined} timeZone={storeSettings.personalization?.business_time_zone}
                 key={`${identity?.authUserId}:${identity?.companyUserId}:${effectiveBranchId}`}
                 isActive={activeTab === 'pedidos' && !openMobileDirectory && !(mobileNavigationEnabled && catalogOrdersShortcut)}
                 onPullToPdv={(sale) => {
@@ -2554,7 +2560,7 @@ export function PartnerPanel({
                 isActive={activeTab === 'administrativo'}
                 recoveries={partner.financialRecoveries}
                 recoveryError={partner.financialRecoveryError}
-                renderSettings={() => <SettingsModule saas={saas} canManageAccount={!isEmployeeRestricted && !pinOperator} canManageOwnerPassword={!isEmployeeRestricted && !pinOperator} user={user} profile={partner.profile} onProfileUpdate={partner.updateProfile} />}
+                renderSettings={() => <SettingsModule separateRepeatedProducts={separateRepeatedProducts} onChangeRepeatedProductsMode={saveRepeatedProductsMode} saas={saas} canManageAccount={!isEmployeeRestricted && !pinOperator} canManageOwnerPassword={!isEmployeeRestricted && !pinOperator} user={user} profile={partner.profile} onProfileUpdate={partner.updateProfile} />}
                 renderCadastros={renderCadastros}
                 invoices={filteredInvoices}
                 serviceOrders={blockedTabs.includes('os') ? undefined : partner.serviceOrders}
@@ -2853,6 +2859,8 @@ export function PartnerPanel({
               <div hidden={activeTab !== 'configuracoes'}>
               {renderTab('configuracoes',
               <SettingsModule
+                separateRepeatedProducts={separateRepeatedProducts}
+                onChangeRepeatedProductsMode={saveRepeatedProductsMode}
                 isActive={activeTab === 'configuracoes'}
                 canManageAccount={!isEmployeeRestricted && !pinOperator}
                 canManageOwnerPassword={Boolean(identity && !isEmployeeRestricted && !pinOperator)}
