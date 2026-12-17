@@ -162,3 +162,20 @@ test('the mobile keyboard search action applies the order search without finaliz
  let prevented=false;await act(async()=>field().props.onKeyDown({key:'Enter',preventDefault(){prevented=true;}}));
  assert.equal(prevented,true);assert.equal(view.root.findAllByType('sale-actions').length,0);assert.equal(writes,0);
 });
+
+test('open order editor keeps independent prices and removes only the selected line', async () => {
+ let saved;
+ const order = {...sale, total:275, items:[{...sale.items[0],quantity:2},{...sale.items[0],unit_price:75}]};
+ await act(async()=>{view=TestRenderer.create(React.createElement(editor.OpenOrderItemsEditor,{canEditPrice:true,sale:order,products:[product],onSave:async(id,items)=>{saved={id,items};},onClose(){}}));});
+ const rows=()=>view.root.findAllByProps({className:'pdv-cart-item'});
+ const price=row=>row.findAll(node=>typeof node.type==='function'&&node.props.name==='Produto'&&typeof node.props.onChange==='function')[0];
+ await act(async()=>rows()[0].findByProps({className:'pdv-split-price'}).props.onClick());
+ assert.equal(rows().length,3);
+ await act(async()=>price(rows()[1]).props.onChange(80));
+ assert.deepEqual(rows().map(row=>price(row).props.value),[100,80,75]);
+ await act(async()=>rows()[2].findByProps({'aria-label':'Retirar Produto'}).props.onClick());
+ assert.equal(rows().length,2);
+ await act(async()=>button('Salvar alterações').props.onClick());
+ assert.equal(saved.id,order.id);
+ assert.deepEqual(JSON.parse(JSON.stringify(saved.items)),[{...sale.items[0]},{...sale.items[0],unit_price:80}]);
+});

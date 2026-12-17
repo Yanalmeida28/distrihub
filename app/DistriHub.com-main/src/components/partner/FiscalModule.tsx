@@ -413,8 +413,8 @@ export function FiscalModule({ products, sales, customers, profile, currentRole,
                 </tr>
               </thead>
               <tbody>
-                {fiscalItems.map((item) => (
-                  <tr key={item.product_id}>
+                {fiscalItems.map((item, index) => (
+                  <tr key={`${item.product_id}-${index}`}>
                     <td><strong>{item.name}</strong></td>
                     <td>{item.ncm}</td><td>{item.cfop}</td><td>{item.cst_csosn}</td>
                     <td>{item.icmsRate.toFixed(2)}%</td><td>{item.pisRate.toFixed(2)}%</td><td>{item.cofinsRate.toFixed(2)}%</td>

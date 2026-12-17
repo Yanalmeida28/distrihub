@@ -200,6 +200,74 @@ export class PdvSaleAttemptStore {
 }
 
 export type PdvCartItem = { product_id: string; name: string; quantity: number; unit_price: number };
+// Individual cart lines are browser-only. The server still validates prices and
+// aggregates inventory by product_id, while the sale retains each priced line.
+export type PdvDraftItem = PdvCartItem & { subtotal?: number; row_id?: string };
+export type PdvCartLine = PdvDraftItem & { row_id: string };
+
+export function normalizeCartLines(items: readonly PdvDraftItem[]): PdvCartLine[] {
+  const used = new Set<string>();
+  return items.map((item, index) => {
+    let id = item.row_id;
+    if (typeof id !== 'string' || !/^line-\d+$/.test(id) || used.has(id)) {
+      let next = index;
+      while (used.has('line-' + next)) next++;
+      id = 'line-' + next;
+    }
+    used.add(id);
+    return { ...item, row_id: id };
+  });
+}
+
+function nextCartLineId(items: readonly PdvCartLine[]): string {
+  const used = new Set(items.map(item => item.row_id));
+  let next = items.length;
+  while (used.has('line-' + next)) next++;
+  return 'line-' + next;
+}
+
+export function cartProductQuantity(items: readonly PdvCartItem[], productId: string): number {
+  return items.reduce((sum, item) => item.product_id === productId ? sum + item.quantity : sum, 0);
+}
+
+export function recalculateCartLine<T extends PdvDraftItem>(item: T): T {
+  return item.subtotal === undefined ? item : { ...item, subtotal: Math.round(item.unit_price * 100) * item.quantity / 100 };
+}
+
+export function addCartUnit(items: readonly PdvCartLine[], product: Pick<PdvCartItem, 'product_id' | 'name' | 'unit_price'>, separateLine = false): PdvCartLine[] {
+  const existing = !separateLine && items.find(item => item.product_id === product.product_id && item.unit_price === product.unit_price);
+  if (existing) return items.map(item => item.row_id === existing.row_id ? recalculateCartLine({ ...item, quantity: item.quantity + 1 }) : item);
+  return [...items, { ...product, quantity: 1, row_id: nextCartLineId(items) }];
+}
+
+// Splitting never adds stock or changes the combined value. The new line
+// can then be edited with the existing negotiated-price permission.
+export function splitCartUnit(items: readonly PdvCartLine[], rowId: string): { items: PdvCartLine[]; splitRowId: string | null } {
+  const selected = items.find(item => item.row_id === rowId);
+  if (!selected || selected.quantity < 2) return { items: [...items], splitRowId: null };
+  const splitRowId = nextCartLineId(items);
+  return {
+    splitRowId,
+    items: items.flatMap(item => item.row_id !== rowId ? [item] : [
+      recalculateCartLine({ ...item, quantity: item.quantity - 1 }),
+      recalculateCartLine({ ...item, row_id: splitRowId, quantity: 1 }),
+    ]),
+  };
+}
+
+// Never send browser row IDs to the authoritative sale/stock RPC.
+export function saleItemsFromCart(items: readonly PdvDraftItem[]): (PdvCartItem & { subtotal?: number })[] {
+  return items.map(({ product_id, name, quantity, unit_price, subtotal }) => ({
+    product_id, name, quantity, unit_price,
+    ...(subtotal !== undefined ? { subtotal: Math.round(unit_price * 100) * quantity / 100 } : {}),
+  }));
+}
+
+// Compare only business fields, not JSON key ordering or the derived subtotal.
+export function saleItemsKey(items: readonly PdvCartItem[]): string {
+  return JSON.stringify(items.map(({ product_id, name, quantity, unit_price }) => [product_id, name, quantity, unit_price]));
+}
+
 export type PdvCartBackup = { version: 1; id: string; savedAt: number; items: PdvCartItem[] };
 // Drafts only: no customer details, payment credentials, PINs, or offline sale queue.
 export class PdvCartBackupStore {

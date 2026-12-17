@@ -1388,3 +1388,22 @@ test('cash mode defaults to own drawer and only the owner can opt in to branch s
   const sumDay = totals => Object.values(totals).reduce((sum, value) => sum + value, 0);
   assert.equal(sumDay(afterShared)-sumDay(beforeOwn), 295);
 });
+
+test('negotiated prices: two lines for the same product preserve each price and debit inventory once', async () => {
+  const id=randomUUID();
+  const items=[{product_id:product,name:'Produto',quantity:1,unit_price:100},{product_id:product,name:'Produto',quantity:1,unit_price:75}];
+  const submit=(status,method)=>sql('SELECT execute_partner_sale_mutation(NULL,NULL,$1,NULL,$2,$3::jsonb,$4,NULL,NULL,$5,$6,$7,$8,$9,$10,NULL)',[id,'Cliente',JSON.stringify(items),175,method,branch,status,'pdv','varejo','balcao']);
+  await login(employeeAuth);
+  await assert.rejects(submit('pre_venda',null),/Somente o gerente ou o dono/);
+  await login(owner);
+  await submit('pre_venda',null);
+  const session=await mutate('abrir',0);
+  await submit('concluida','dinheiro');
+  const persisted=(await sql('SELECT items,total FROM partner_sales WHERE id=$1',[id])).rows[0];
+  assert.deepEqual(persisted.items,items);
+  assert.equal(Number(persisted.total),175);
+  assert.equal((await sql('SELECT stock FROM partner_products WHERE id=$1',[product])).rows[0].stock,8);
+  const cash=(await sql("SELECT amount FROM partner_cash_movements WHERE session_id=$1 AND kind='venda'",[session])).rows;
+  assert.equal(cash.length,1);
+  assert.equal(Number(cash[0].amount),175);
+});

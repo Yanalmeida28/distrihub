@@ -9,7 +9,7 @@ import type { RmaPhotoFile } from '../components/partner/RmaPhotoUpload';
 import { mergePartnerChange, PartnerDataVersions, PartnerLoadCache, PartnerReadFlight, partnerResources, partnerRequiredResources, withLoadTimeout, type PartnerCollection } from '../lib/partnerSync';
 import { productFiscalPatch } from '../lib/productPersistence';
 import { findProductNameDuplicates } from '../lib/productNames';
-import { splitPaymentError, billedSaleError, saleChargeTotal, validSalePrice, isDefinitiveSaleRejection, PdvSaleAttemptStore, PdvCartBackupStore, pdvErrorMessage, type CustomerCredit } from '../lib/pdv';
+import { splitPaymentError, billedSaleError, saleChargeTotal, validSalePrice, isDefinitiveSaleRejection, PdvSaleAttemptStore, PdvCartBackupStore, pdvErrorMessage, saleItemsKey, type CustomerCredit } from '../lib/pdv';
 import type {
   AdminCompany,
   AdminFinancialMonth,
@@ -2092,7 +2092,7 @@ read('sales', (signal) => fetchAllPages((from, to) => client
           || sale.customer_type !== savedSale.customer_type || sale.delivery_type !== savedSale.delivery_type
           || sale.salesperson_id !== savedSale.salesperson_id
           || (sale.observations ?? null) !== (savedSale.observations ?? null)
-          || JSON.stringify(sale.items) !== JSON.stringify(savedSale.items)
+          || saleItemsKey(sale.items) !== saleItemsKey(savedSale.items)
         );
 
         ensureEmployeeBranch(
@@ -2120,7 +2120,7 @@ read('sales', (signal) => fetchAllPages((from, to) => client
             && persisted.total === sale.total && (persisted.freight_fee ?? 0) === (sale.freight_fee ?? 0)
             && persisted.customer_type === sale.customer_type && persisted.delivery_type === sale.delivery_type
             && (persisted.observations ?? null) === (sale.observations ?? null)
-            && JSON.stringify(persisted.items) === JSON.stringify(sale.items)
+            && saleItemsKey(persisted.items) === saleItemsKey(sale.items)
             && JSON.stringify(persisted.payment_splits ?? []) === JSON.stringify(parts)
           ))) return;
           if (persisted && persisted.status !== 'pre_venda') throw new Error('Esta pré-venda já foi finalizada ou cancelada. Confira o Histórico.');
