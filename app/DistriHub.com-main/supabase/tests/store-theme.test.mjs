@@ -48,3 +48,11 @@ test('white-theme edit and restock modal headers use readable foreground on whit
   const surface = exports.normalizeColor(rawSurface);
   assert.ok(foreground && rawSurface && contrast(foreground, surface) >= 4.5);
 });
+
+test('product model and price highlights are scoped to white theme with adequate contrast', async () => {
+  const css = await readFile(new URL('../../src/components/partner/WhitePanelTheme.css', import.meta.url), 'utf8');
+  assert.match(css, /\.partner-panel\[data-panel-theme="white"\] \.product-list-table :is\(\.product-code-highlight, \.product-price-highlight\)\s*\{\s*color:\s*var\(--panel-theme-accent\);\s*\}/);
+  const accent=css.match(/--panel-theme-accent:\s*(#[a-f0-9]{6});/i)?.[1];
+  assert.ok(accent && contrast(accent, '#ffffff') >= 4.5);
+  assert.ok(contrast(accent, '#e7f0ff') >= 4.5);
+});

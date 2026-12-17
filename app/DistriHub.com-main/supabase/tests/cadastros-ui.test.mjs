@@ -286,7 +286,23 @@ test('product pages render only 20 rows, search all products and clamp after ref
  await act(async()=>renderer.update(React.createElement(exports.Products,{...props,products:products.slice(0,3)})));assert.match(status(),/1–3 de 3/);
  await act(async()=>renderer.update(React.createElement(exports.Products,props)));assert.match(status(),/1–20 de 45/);
  const search=()=>renderer.root.findByProps({'aria-label':'Pesquisar produto, modelo, SKU ou código de barras'});
- await act(async()=>search().props.onChange({target:{value:'SKU-044'}}));assert.equal(rows().length,1);assert.match(status(),/1–1 de 1/);assert.match(rows()[0].findByType('strong').children.join(''),/Produto 44/);
+ await act(async()=>search().props.onChange({target:{value:'SKU-044'}}));assert.equal(rows().length,1);assert.match(status(),/1–1 de 1/);assert.equal(rows()[0].findByType('strong').props.title,'Produto 44');
  await act(async()=>search().props.onChange({target:{value:''}}));await act(async()=>next().props.onClick());
  await act(async()=>renderer.update(React.createElement(exports.Products,{...props,selectedBranchId:'b'})));assert.match(status(),/1–20 de 45/);
+});
+
+test('product list marks model codes, SKU, barcode and monetary values without changing names or stock status',async()=>{
+ const product={id:'p',name:'FRONTAL SAMSUNG A01/A05 IPHONE 11 PRO',stock:0,min_stock:0,sale_price:50,cost_price:0,wholesale_price:40,sku:'SKU-001',barcode:'0012345678905',branch_id:'branch'};
+ await act(async()=>{renderer=TestRenderer.create(React.createElement(exports.Products,{products:[product],allProducts:[product],branches:[],selectedBranchId:'branch',categories:[],suppliers:[],segment:'assistencia',onAddSupplier:async()=>{},onAddProduct:async()=>{},findProductDuplicates:async()=>[],onUpdateProduct:async()=>{},onDeleteProduct:async()=>{}}));});
+ const row=renderer.root.findByType('tbody').findByType('tr');
+ const title=row.findByType('strong');
+ const content=node=>typeof node==='string'?node:node.children.map(content).join('');
+ assert.equal(content(title),product.name);
+ assert.deepEqual(title.findAllByProps({className:'product-code-highlight'}).map(content),['A01','A05','11']);
+ assert.deepEqual(row.findAllByProps({className:'product-code-highlight'}).map(content),['A01','A05','11','SKU-001','0012345678905']);
+ assert.equal(row.findAllByProps({className:'product-price-highlight'}).length,3);
+ assert.equal(row.findByProps({className:'rma-status-badge stock-empty'}).children.join(''),'Sem estoque');
+ await act(async()=>renderer.update(React.createElement(exports.Products,{products:[{...product,wholesale_price:0}],allProducts:[],branches:[],selectedBranchId:'branch',categories:[],suppliers:[],segment:'assistencia',onAddSupplier:async()=>{},onAddProduct:async()=>{},findProductDuplicates:async()=>[],onUpdateProduct:async()=>{},onDeleteProduct:async()=>{}})));
+ assert.equal(renderer.root.findByProps({'data-label':'Atacado'}).children.join(''),'—');
+ assert.equal(renderer.root.findAllByProps({className:'product-price-highlight'}).length,2);
 });

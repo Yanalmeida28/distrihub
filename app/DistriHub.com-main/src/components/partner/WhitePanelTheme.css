@@ -212,3 +212,10 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
   .partner-panel[data-panel-theme="white"] .pdv-mobile-actions > button:not(.pdv-mobile-review):not(:disabled) { background: #eaf0f6 !important; color: #0f2236 !important; }
   .partner-panel[data-panel-theme="white"] .pdv-mobile-actions .pdv-mobile-review:disabled { background: #e5e7eb !important; color: #475569 !important; }
 }
+
+
+/* Only white theme: highlight model identifiers, SKUs, barcodes and actual prices.
+   Neutral labels, product names and semantic stock badges keep their original colors. */
+.partner-panel[data-panel-theme="white"] .product-list-table :is(.product-code-highlight, .product-price-highlight) {
+  color: var(--panel-theme-accent);
+}

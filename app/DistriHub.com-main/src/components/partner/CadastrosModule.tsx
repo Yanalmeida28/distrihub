@@ -432,6 +432,13 @@ function ProductToolbarMenu({ onCreate, createLabel, children, menuLabel = "Opç
   </div>;
 }
 
+// Preserve the product name exactly; only alphanumeric model codes get a styling hook.
+function ProductListName({ name }: { name: string }) {
+  return <strong title={name}>{name.split(/([\p{L}\p{N}]*[0-9][\p{L}\p{N}]*)/gu).map((part, index) =>
+    /[0-9]/.test(part) ? <span key={index} className="product-code-highlight">{part}</span> : part
+  )}</strong>;
+}
+
 function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsService = false, isActive = true, products, allProducts, branches, selectedBranchId, categories, suppliers, onAddSupplier, onAddProduct, findProductDuplicates, onUpdateProduct, onDeleteProduct }: {
   canExport?: boolean;
   suppliersReady?: boolean;
@@ -801,10 +808,10 @@ function ProductsSubTab({ canExport = false, suppliersReady = true, defaultIsSer
             ) : (
               visibleProducts.map((p) => (
                 <tr key={p.id} className={p.image_url ? 'product-with-photo' : undefined}>
-                  <td className="directory-card-title"><div className="product-identity">{p.image_url && <img className="product-list-photo" src={p.image_url} alt={p.name} loading="lazy" />}<div className="product-identity-text"><strong>{p.name}</strong><small className={!p.sku ? "empty-product-sku" : undefined}>SKU: {p.sku ?? '—'}</small>{p.barcode && <small>Código de barras: {p.barcode}</small>}{p.is_service && <small className="tag-service">Serviço</small>}</div></div></td>
-                  <td data-label="Custo">{money.format(p.cost_price)}</td>
-                  <td data-label="Varejo">{money.format(p.sale_price)}</td>
-                  <td data-label="Atacado">{p.wholesale_price > 0 ? money.format(p.wholesale_price) : '—'}</td>
+                  <td className="directory-card-title"><div className="product-identity">{p.image_url && <img className="product-list-photo" src={p.image_url} alt={p.name} loading="lazy" />}<div className="product-identity-text"><ProductListName name={p.name} /><small className={!p.sku ? "empty-product-sku" : undefined}>SKU: {p.sku ? <span className="product-code-highlight">{p.sku}</span> : '—'}</small>{p.barcode && <small>Código de barras: <span className="product-code-highlight">{p.barcode}</span></small>}{p.is_service && <small className="tag-service">Serviço</small>}</div></div></td>
+                  <td data-label="Custo"><span className="product-price-highlight">{money.format(p.cost_price)}</span></td>
+                  <td data-label="Varejo"><span className="product-price-highlight">{money.format(p.sale_price)}</span></td>
+                  <td data-label="Atacado">{p.wholesale_price > 0 ? <span className="product-price-highlight">{money.format(p.wholesale_price)}</span> : '—'}</td>
                   <td className="product-stock-desktop" data-label="Estoque">{p.is_service ? 'Não se aplica' : p.control_stock === false ? 'Sem controle' : p.stock}</td>
                   <td className="product-stock-status" data-label="Status">
                     {!p.is_service && p.control_stock === false && <span className="product-stock-mobile">Sem controle</span>}
