@@ -575,3 +575,47 @@ test('PDV keeps an observation after a failed checkout and clears it after confi
   assert.deepEqual(attempts.map(sale => sale.observations), ['Separar para retirada', 'Separar para retirada']);
   assert.equal(note().props.value, '');
 });
+
+test('the same product can carry two independent sale prices and one shared stock limit', async () => {
+  let submitted;
+  await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.Checkout, {
+    ...props, canEditPrice: true, products: [{ ...props.products[0], stock: 3 }],
+    onCreateSale: async sale => { submitted = sale; return { ...sale, id: 'confirmed' }; },
+  })); });
+  const rows = () => renderer.root.findAll(node => node.type === 'tr' && node.props['data-cart-line']);
+  const price = row => row.findAll(node => typeof node.type === 'function' && node.props.name === 'Produto' && typeof node.props.onChange === 'function')[0];
+  const quantity = row => Number(row.findByType('b').children[0]);
+  const search = () => renderer.root.findByProps({ 'aria-label': 'Buscar produto por nome, SKU ou código de barras' });
+  const selectProduct = async () => {
+    await act(async () => search().props.onChange({ target: { value: 'Produto' } }));
+    await act(async () => renderer.root.findAll(node => node.type === 'button' && node.props.className?.startsWith('pdv-product-card'))[0].props.onClick());
+  };
+  await selectProduct();
+  await selectProduct();
+  assert.equal(rows().length, 2);
+  assert.notEqual(rows()[0].props['data-cart-line'], rows()[1].props['data-cart-line']);
+  assert.deepEqual(rows().map(quantity), [1, 1]);
+  await act(async () => price(rows()[1]).props.onChange(75));
+  assert.deepEqual(rows().map(row => price(row).props.value), [100, 75]);
+  await act(async () => search().props.onChange({ target: { value: 'SKU' } }));
+  await act(async () => search().props.onKeyDown({ key: 'Enter', preventDefault() {} }));
+  assert.deepEqual(rows().map(quantity), [2, 1]);
+  await act(async () => rows()[1].findByProps({ 'aria-label': 'Aumentar quantidade de Produto' }).props.onClick());
+  assert.deepEqual(rows().map(quantity), [2, 1]);
+  await act(async () => rows()[0].findByProps({ 'aria-label': 'Diminuir quantidade de Produto' }).props.onClick());
+  assert.deepEqual(rows().map(quantity), [1, 1]);
+  await act(async () => renderer.root.findByProps({ className: 'module-cancel-btn pdv-checkout-btn' }).props.onClick());
+  assert.equal(submitted.total, 175);
+  assert.deepEqual(JSON.parse(JSON.stringify(submitted.items)), [
+    { product_id: 'product', name: 'Produto', quantity: 1, unit_price: 100 },
+    { product_id: 'product', name: 'Produto', quantity: 1, unit_price: 75 },
+  ]);
+});
+
+test('operators without price permissions cannot split a grouped line', async () => {
+  await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.Checkout, props)); });
+  await act(async () => renderer.root.findByProps({ className: 'pdv-product-card' }).props.onClick());
+  await act(async () => renderer.root.findByProps({ 'aria-label': 'Aumentar quantidade de Produto' }).props.onClick());
+  assert.equal(renderer.root.findAllByProps({ className: 'pdv-split-price' }).length, 0);
+  assert.equal(renderer.root.findByType('b').children[0], '2');
+});

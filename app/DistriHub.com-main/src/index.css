@@ -4436,3 +4436,18 @@ body:has(.partner-panel:is([data-panel-theme="blue-glass"], [data-panel-theme="w
   .partner-panel .category-product-results > .stock-table-wrap { max-height: 55vh; overflow: auto; }
   .partner-panel .category-browser-hint { display: block; color: var(--dh-text-secondary); }
 }
+
+/* Separate only one existing cart unit for another negotiated price. */
+.partner-panel .pdv-split-price {
+  display: inline-flex; align-items: center; justify-content: center;
+  max-width: 100%; margin-top: 4px; padding: 3px 5px; border-radius: 4px;
+  border: 1px solid var(--panel-theme-border, var(--dh-border, #29465f));
+  background: transparent; color: var(--panel-theme-accent, var(--dh-accent-text, #7cc0f5));
+  font-size: 10px; line-height: 1.2; font-weight: 600; white-space: normal;
+  text-align: center; cursor: pointer;
+}
+.partner-panel .pdv-split-price:hover:not(:disabled),
+.partner-panel .pdv-split-price:focus-visible { border-color: var(--panel-theme-accent, var(--dh-accent-text, #7cc0f5)); }
+@media (width < 768px) {
+  .partner-panel .pdv-cart-table .pdv-split-price { min-height: 29px; font-size: 11px; padding: 3px 5px; }
+}

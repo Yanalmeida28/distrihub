@@ -12,7 +12,7 @@ import { SalePriceInput } from './SalePriceInput';
 import { money } from '../../utils';
 import { draftPayments, emptySplitPaymentDraft, splitPaymentDraft, splitPaymentError, billedSaleError, pdvErrorMessage, pdvTotal, saleChargeTotal, validSalePrice, type CustomerCredit, customerPriceTable, productTablePrice, priceTableName, type CustomPriceList, type PriceTable } from '../../lib/pdv';
 import { SessionDraftProvider, useSessionDraftScope, useSessionDraftState, clearConfirmedPdvDraft } from '../../hooks/useSessionDraft';
-import { PdvCartBackupStore, type PdvCartBackup } from '../../lib/pdv';
+import { PdvCartBackupStore, type PdvCartBackup, type PdvDraftItem, type PdvCartLine, normalizeCartLines, cartProductQuantity, addCartUnit, splitCartUnit, saleItemsFromCart, recalculateCartLine } from '../../lib/pdv';
 
 type ClientType = 'varejo' | 'atacado';
 
@@ -637,7 +637,8 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   useEffect(() => {
     setVisibleProductCount(PRODUCT_PAGE_SIZE);
   }, [search, selectedBranchId]);
-  const [cart, setCart] = useSessionDraftState<{ product_id: string; name: string; quantity: number; unit_price: number }[]>('checkout:cart', rescuedSale?.items ?? []);
+  const [storedCart, setCart] = useSessionDraftState<PdvDraftItem[]>('checkout:cart', rescuedSale?.items ?? []);
+  const cart = useMemo(() => normalizeCartLines(storedCart), [storedCart]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [revealedCartItem, setRevealedCartItem] = useState<string | null>(null);
   const cartTouch = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -677,12 +678,10 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   }, [backupStore, backupId, cart, rescuedSale, selectedBranchId]);
   const cartRef = useRef(cart);
   cartRef.current = cart;
-  function updateCart(update: typeof cart | ((previous: typeof cart) => typeof cart), force = false) {
+  function updateCart(update: PdvDraftItem[] | ((previous: PdvCartLine[]) => PdvDraftItem[]), force = false) {
     if (!force && !canChangeCart()) return;
     const changed = typeof update === 'function' ? update(cartRef.current) : update;
-    const next = changed.map(item => 'subtotal' in item
-      ? { ...item, subtotal: Math.round(item.unit_price * 100) * item.quantity / 100 }
-      : item);
+    const next = normalizeCartLines(changed).map(recalculateCartLine);
     cartRef.current = next;
     setCart(next);
   }
@@ -844,24 +843,21 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
     }
 
     if (!product.is_service && product.control_stock !== false) {
-      const inCart = cartRef.current.find((i) => i.product_id === product.id)?.quantity ?? 0;
-      if (product.stock <= 0) {
+      const inCart = cartProductQuantity(cartRef.current, product.id);
+      const limit = stockLimit(product);
+      if (limit <= 0) {
         showSelectionNotice(`"${product.name}" está sem estoque nesta filial.`);
         return;
       }
-      if (inCart + 1 > product.stock) {
-        showSelectionNotice(`Estoque insuficiente: apenas ${product.stock} un. de "${product.name}" disponíveis.`);
+      if (inCart + 1 > limit) {
+        showSelectionNotice(`Estoque insuficiente: apenas ${limit} un. de "${product.name}" disponíveis.`);
         return;
       }
     }
 
     let price: number;
     try { price = getPriceForProduct(product, priceTable); } catch (error) { setCheckoutError(pdvErrorMessage(error)); return; }
-    updateCart((prev) => {
-      const existing = prev.find((i) => i.product_id === product.id);
-      if (existing) return prev.map((i) => i.product_id === product.id ? { ...i, quantity: i.quantity + 1 } : i);
-      return [...prev, { product_id: product.id, name: product.name, quantity: 1, unit_price: price }];
-    });
+    updateCart(prev => addCartUnit(prev, { product_id: product.id, name: product.name, unit_price: price }, canEditPrice && !fromScanner));
     setCompleted(false);
     setCheckoutError(null);
     setSelectionNotice(null);
@@ -873,26 +869,44 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
     addedTimeoutRef.current = window.setTimeout(() => setLastAddedId(null), 1200);
   }
 
-  function changeQty(id: string, delta: number) {
+  function stockLimit(product: PartnerProduct) {
+    // Stock is already net of the rescued pre-sale's reservation.
+    return product.stock + (rescuedSale?.status === 'pre_venda' ? cartProductQuantity(rescuedSale.items, product.id) : 0);
+  }
+
+  function changeQty(rowId: string, delta: number) {
     if (!canChangeCart()) return;
+    const line = cartRef.current.find(item => item.row_id === rowId);
+    if (!line) return;
     if (delta > 0) {
-      const product = products.find((p) => p.id === id);
-      const inCart = cartRef.current.find((i) => i.product_id === id)?.quantity ?? 0;
-      if (product && !product.is_service && product.control_stock !== false && inCart + 1 > product.stock) {
-        showSelectionNotice(`Estoque insuficiente: apenas ${product.stock} un. de "${product.name}" disponíveis.`);
+      const product = products.find(p => p.id === line.product_id);
+      const inCart = cartProductQuantity(cartRef.current, line.product_id);
+      if (product && !product.is_service && product.control_stock !== false && inCart + delta > stockLimit(product)) {
+        showSelectionNotice(`Estoque insuficiente: apenas ${stockLimit(product)} un. de "${product.name}" disponíveis.`);
         return;
       }
     }
-    updateCart((prev) => prev.flatMap((i) => {
-      if (i.product_id !== id) return [i];
-      const q = i.quantity + delta;
-      return q > 0 ? [{ ...i, quantity: q }] : [];
+    updateCart(prev => prev.flatMap(item => {
+      if (item.row_id !== rowId) return [item];
+      const quantity = item.quantity + delta;
+      return quantity > 0 ? [{ ...item, quantity }] : [];
     }));
   }
 
-  function removeFromCart(id: string) {
+  function splitPrice(rowId: string) {
+    if (!canEditPrice || !canChangeCart()) return;
+    const result = splitCartUnit(cartRef.current, rowId);
+    if (!result.splitRowId) return;
+    setRevealedCartItem(null);
+    flushSync(() => updateCart(result.items));
+    const input = cartSectionRef.current?.querySelector<HTMLInputElement>(`[data-cart-line="${result.splitRowId}"] .pdv-sale-price-input`);
+    input?.focus();
+    input?.select();
+  }
+
+  function removeFromCart(rowId: string) {
     if (!canChangeCart()) return;
-    updateCart((prev) => prev.filter((i) => i.product_id !== id));
+    updateCart(prev => prev.filter(item => item.row_id !== rowId));
   }
 
   async function handleSavePreSale() {
@@ -905,7 +919,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
     checkoutInFlight.current = true; setIsCheckingOut(true); setIsSavingPreSale(true); setCheckoutError(null); setCameraOpen(false);
     try {
       await onSavePreSale({ customer_id: customerId || null, customer_name: customerName || customer?.name || (clientType === 'atacado' ? 'Cliente Atacado' : 'Cliente Varejo'),
-        items: cartRef.current, total: pdvTotal(cartRef.current), freight_fee: freightAmount,
+        items: saleItemsFromCart(cartRef.current), total: pdvTotal(cartRef.current), freight_fee: freightAmount,
         customer_type: clientType, delivery_type: deliveryType, payment_method: paymentMethod,
         observations: observations.trim() || null,
         salesperson_id: salespersonId || null, branch_id: selectedBranchId });
@@ -930,7 +944,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
         payment_method: paymentMethod === 'misto' ? null : paymentMethod,
         customer_id: customerId || null,
         customer_name: customerName || customer?.name || (clientType === 'atacado' ? 'Cliente Atacado' : 'Cliente Varejo'),
-        items: cartRef.current, total: pdvTotal(cartRef.current), freight_fee: freightAmount,
+        items: saleItemsFromCart(cartRef.current), total: pdvTotal(cartRef.current), freight_fee: freightAmount,
         customer_type: clientType, delivery_type: deliveryType,
         observations: observations.trim() || null,
         salesperson_id: salespersonId || null, branch_id: selectedBranchId,
@@ -986,7 +1000,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
         draft_backup_id: backupId,
         customer_id: customerId || null,
         customer_name: customerName || customer?.name || fallbackName,
-        items: checkoutCart,
+        items: saleItemsFromCart(checkoutCart),
         total: checkoutTotal,
         freight_fee: freightAmount,
         customer_type: clientType,
@@ -1090,7 +1104,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   data-lpignore="true"
   data-1p-ignore="true"
   value={search}
-  onChange={(e) => setSearch(e.target.value)}
+  onChange={(e) => { lastClickRef.current = { id: '', time: 0 }; setSearch(e.target.value); }}
   onKeyDown={(event) => {
     if (event.key === 'Escape' && mobileSearchOpen) {
       event.preventDefault();
@@ -1137,10 +1151,10 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
             ) : (
               filtered.slice(0, visibleProductCount).map((p) => {
                 const tracksStock = !p.is_service && p.control_stock !== false;
-                const outOfStock = tracksStock && p.stock <= 0;
+                const outOfStock = tracksStock && stockLimit(p) <= 0;
                 const lowStock = tracksStock && p.stock > 0 && p.stock <= (p.min_stock ?? 0);
                 const availableStockLabel = lowStock ? `${p.stock} un. · Estoque baixo` : `${p.stock} un. em estoque`;
-                const inCartQty = cart.find((i) => i.product_id === p.id)?.quantity ?? 0;
+                const inCartQty = cartProductQuantity(cart, p.id);
                 const justAdded = lastAddedId === p.id;
                 let displayPrice: string;
                 try { displayPrice = money.format(getPriceForProduct(p, priceTable)); }
@@ -1202,43 +1216,46 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
               <tr><td colSpan={5} className="empty-row">Carrinho vazio. Toque em um produto para começar.</td></tr>
             ) : (
               cart.map((item) => (
-                <tr key={item.product_id} data-cart-revealed={revealedCartItem === item.product_id}
+                <tr key={item.row_id} data-cart-line={item.row_id} data-cart-revealed={revealedCartItem === item.row_id}
                   onTouchStart={event => {
                     cartTouch.current = null;
                     if (cartLocked || !window.matchMedia('(width < 768px)').matches || (event.target as Element).closest('button, input')) return;
                     const touch = event.touches[0];
-                    if (event.touches.length === 1 && touch) cartTouch.current = { id: item.product_id, x: touch.clientX, y: touch.clientY };
+                    if (event.touches.length === 1 && touch) cartTouch.current = { id: item.row_id, x: touch.clientX, y: touch.clientY };
                   }}
                   onTouchCancel={() => { cartTouch.current = null; }}
                   onTouchEnd={event => {
                     const start = cartTouch.current;
                     cartTouch.current = null;
                     const touch = event.changedTouches[0];
-                    if (!start || !touch || start.id !== item.product_id || cartLocked) return;
+                    if (!start || !touch || start.id !== item.row_id || cartLocked) return;
                     const dx = touch.clientX - start.x;
                     const dy = touch.clientY - start.y;
                     if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-                    setRevealedCartItem(dx < 0 ? item.product_id : null);
+                    setRevealedCartItem(dx < 0 ? item.row_id : null);
                   }}>
                   <td data-label="Produto">
                     <strong title={item.name}>{item.name}</strong>
+                    {canEditPrice && item.quantity > 1 && <button type="button" className="pdv-split-price" disabled={cartLocked}
+                      aria-label={`Separar uma unidade de ${item.name} para outro preço`}
+                      title="Separar uma unidade para outro preço" onClick={() => splitPrice(item.row_id)}>Separar 1 un.</button>}
                   </td>
                   <td data-label="Quantidade"><div className="pdv-item-controls">
                     <button type="button" className="pdv-quantity-down" aria-label={`Diminuir quantidade de ${item.name}`}
-                      disabled={cartLocked} onClick={() => changeQty(item.product_id, -1)}>
+                      disabled={cartLocked} onClick={() => changeQty(item.row_id, -1)}>
                       <span className="pdv-quantity-desktop" aria-hidden="true">−</span>
                       <ChevronDown className="pdv-quantity-arrow" size={19} aria-hidden="true" />
                     </button>
                     <b>{item.quantity}</b>
                     <button type="button" className="pdv-quantity-up" aria-label={`Aumentar quantidade de ${item.name}`}
-                      disabled={cartLocked} onClick={() => changeQty(item.product_id, 1)}>
+                      disabled={cartLocked} onClick={() => changeQty(item.row_id, 1)}>
                       <span className="pdv-quantity-desktop" aria-hidden="true">+</span>
                       <ChevronUp className="pdv-quantity-arrow" size={19} aria-hidden="true" />
                     </button>
                   </div></td>
-                  <td data-label="Preço unitário">{canEditPrice ? <SalePriceInput value={item.unit_price} name={item.name} disabled={isCheckingOut || hasPendingSale} onChange={value => updateCart(previous => previous.map(row => row.product_id === item.product_id ? { ...row, unit_price: value } : row))} /> : money.format(item.unit_price)}</td>
+                  <td data-label="Preço unitário">{canEditPrice ? <SalePriceInput value={item.unit_price} name={item.name} disabled={isCheckingOut || hasPendingSale} onChange={value => updateCart(previous => previous.map(row => row.row_id === item.row_id ? { ...row, unit_price: value } : row))} /> : money.format(item.unit_price)}</td>
                   <td data-label="Subtotal">{money.format(item.unit_price * item.quantity)}</td>
-                  <td className="pdv-cart-remove-cell"><button className="pdv-remove" disabled={cartLocked} aria-label={`Remover ${item.name}`} onClick={() => { setRevealedCartItem(null); removeFromCart(item.product_id); }}><Trash2 size={16} /></button></td>
+                  <td className="pdv-cart-remove-cell"><button className="pdv-remove" disabled={cartLocked} aria-label={`Remover ${item.name}`} onClick={() => { setRevealedCartItem(null); removeFromCart(item.row_id); }}><Trash2 size={16} /></button></td>
                 </tr>
               ))
             )}
