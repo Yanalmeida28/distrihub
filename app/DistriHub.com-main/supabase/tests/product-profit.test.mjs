@@ -151,3 +151,11 @@ test('novo cadastro calcula as três tabelas e salva somente os preços digitado
     assert.equal(saved.wholesale_price, 120); assert.equal(saved.premium_price, 130);
   } finally { await act(async () => renderer.unmount()); }
 });
+
+test('profit preview has space after Premium in both product forms without theme-specific or mobile overrides', async () => {
+  const css = await readFile(new URL('../../src/index.css', import.meta.url), 'utf8');
+  const form = await readFile(new URL('../../src/components/partner/CadastrosModule.tsx', import.meta.url), 'utf8');
+  assert.match(css, /\.partner-panel \.product-edit-body > \.product-profit-preview\s*\{\s*margin-block:\s*14px;\s*\}/);
+  assert.match(css, /\.partner-panel \.product-entry-form > \.product-form-section > \.product-profit-preview\s*\{\s*margin-top:\s*6px;\s*\}/);
+  assert.equal([...form.matchAll(/<label>Preço Premium \(opcional\).*?<\/label>\s*<ProductProfitPreview/g)].length, 2);
+});

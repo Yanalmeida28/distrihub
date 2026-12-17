@@ -3088,6 +3088,9 @@ body, .app-shell { background: var(--panel-theme-background, #091724); color: va
 .personalization-panel-preview, .personalization-catalog-preview { color: var(--panel-theme-text, #edf5fc); background: var(--panel-theme-background, #091724); }
 .personalization-preview-card { background: var(--panel-theme-surface, #102638); }
 .product-profit-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* Separate the Premium price from the preview in both product forms. */
+.partner-panel .product-edit-body > .product-profit-preview { margin-block: 14px; }
+.partner-panel .product-entry-form > .product-form-section > .product-profit-preview { margin-top: 6px; }
 .product-profit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .product-profit-card { padding: 14px; border: 1px solid var(--panel-theme-border, #29465f); border-top: 3px solid #3193e5; border-radius: 10px; background: var(--panel-theme-surface, #102638); min-width: 0; }
 .product-profit-card h5 { margin: 0 0 12px; color: var(--panel-theme-accent, #a8daff); font-size: 14px; }
