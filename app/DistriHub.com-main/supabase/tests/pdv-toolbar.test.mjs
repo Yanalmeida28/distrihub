@@ -579,7 +579,7 @@ test('PDV keeps an observation after a failed checkout and clears it after confi
 test('the same product can carry two independent sale prices and one shared stock limit', async () => {
   let submitted;
   await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.Checkout, {
-    ...props, canEditPrice: true, products: [{ ...props.products[0], stock: 3 }],
+    ...props, canEditPrice: true, separateRepeatedProducts: true, products: [{ ...props.products[0], stock: 3 }],
     onCreateSale: async sale => { submitted = sale; return { ...sale, id: 'confirmed' }; },
   })); });
   const rows = () => renderer.root.findAll(node => node.type === 'tr' && node.props['data-cart-line']);
@@ -618,4 +618,47 @@ test('operators without price permissions cannot split a grouped line', async ()
   await act(async () => renderer.root.findByProps({ 'aria-label': 'Aumentar quantidade de Produto' }).props.onClick());
   assert.equal(renderer.root.findAllByProps({ className: 'pdv-split-price' }).length, 0);
   assert.equal(renderer.root.findByType('b').children[0], '2');
+});
+
+test('the default groups ten repeated manual selections and can still split one unit for a different price', async () => {
+  const settings = { ...props, canEditPrice: true, products: [{ ...props.products[0], stock: 10 }] };
+  await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.Checkout, settings)); });
+  const rows = () => renderer.root.findAll(node => node.type === 'tr' && node.props['data-cart-line']);
+  const search = () => renderer.root.findByProps({ 'aria-label': 'Buscar produto por nome, SKU ou código de barras' });
+  const select = async () => {
+    await act(async () => search().props.onChange({target:{value:'Produto'}}));
+    await act(async () => renderer.root.findAll(node => node.type === 'button' && node.props.className?.startsWith('pdv-product-card'))[0].props.onClick());
+  };
+  for (let i=0; i<10; i++) await select();
+  assert.equal(rows().length,1);
+  assert.equal(rows()[0].findByType('b').children[0],'10');
+  await act(async () => rows()[0].findByProps({ className: 'pdv-split-price' }).props.onClick());
+  assert.deepEqual(rows().map(row=>row.findByType('b').children[0]),['9','1']);
+  await act(async () => renderer.update(React.createElement(module.exports.Checkout, {...settings,separateRepeatedProducts:true})));
+  assert.deepEqual(rows().map(row=>row.findByType('b').children[0]),['9','1']);
+  await act(async () => rows()[0].findByProps({'aria-label':'Diminuir quantidade de Produto'}).props.onClick());
+  await select();
+  assert.deepEqual(rows().map(row=>row.findByType('b').children[0]),['8','1','1']);
+});
+
+test('separate mode never changes the ordinary grouping of barcode scans or grants price permission', async () => {
+  for (const canEditPrice of [true,false]) {
+    await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.Checkout, {...props, canEditPrice, separateRepeatedProducts:true})); });
+    const search=()=>renderer.root.findByProps({'aria-label':'Buscar produto por nome, SKU ou código de barras'});
+    for(let i=0;i<2;i++){
+      await act(async()=>search().props.onChange({target:{value:'SKU'}}));
+      await act(async()=>search().props.onKeyDown({key:'Enter',preventDefault(){}}));
+    }
+    let rows=renderer.root.findAll(node=>node.type==='tr'&&node.props['data-cart-line']);
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].findByType('b').children[0],'2');
+    if(!canEditPrice){
+      await act(async()=>search().props.onChange({target:{value:'Produto'}}));
+      await act(async()=>renderer.root.findAll(node=>node.type==='button'&&node.props.className?.startsWith('pdv-product-card'))[0].props.onClick());
+      rows=renderer.root.findAll(node=>node.type==='tr'&&node.props['data-cart-line']);
+      assert.equal(rows.length,1);
+      assert.equal(rows[0].findByType('b').children[0],'3');
+    }
+    await act(async()=>renderer.unmount());renderer=null;
+  }
 });

@@ -19,6 +19,8 @@ import { planCatalog, planHighlights, planIds } from '../../lib/planCatalog';
 type Props = {
   isActive?: boolean;
   canManageAccount?: boolean;
+  separateRepeatedProducts?: boolean;
+  onChangeRepeatedProductsMode?: (enabled: boolean) => Promise<void>;
   canManageOwnerPassword?: boolean;
   user: SupabaseUser | null;
   profile: PartnerProfile | null;
@@ -45,7 +47,7 @@ const plans: Plan[] = planIds.map(id => ({
   features: planHighlights(id),
 }));
 
-export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, isActive = true, canManageOwnerPassword = false, canManageAccount = true }: Props) {
+export function SettingsModule({ user, profile, onProfileUpdate, branchManagement, saas, isActive = true, canManageOwnerPassword = false, canManageAccount = true, separateRepeatedProducts = false, onChangeRepeatedProductsMode }: Props) {
   const [section, setSection] = useState<string | null>(null);
   const categoryMenu = useRef<HTMLElement>(null);
   const focusCategory = useRef<string | null>(null);
@@ -177,6 +179,7 @@ export function SettingsModule({ user, profile, onProfileUpdate, branchManagemen
       {canManageOwnerPassword && user && <div className="settings-mobile-target" data-settings-section="cash" tabIndex={-1}>
         <div className="section-divider"><span className="section-divider-label"><Wallet size={14} /> Caixa</span></div>
         <SharedCheckoutSettings key={user.id} isActive={isActive} />
+        {onChangeRepeatedProductsMode && <CheckoutCartModeSettings key={user.id} enabled={separateRepeatedProducts} onChange={onChangeRepeatedProductsMode} />}
       </div>}
 
       {/* Profile Section */}
@@ -439,4 +442,39 @@ function PlanModal({ plan, currentPlanName, onClose, onConfirm, submitting }: { 
       </div>
     </div>
   );
+}
+
+// This operational preference does not change cash sessions or price permissions.
+function CheckoutCartModeSettings({ enabled, onChange }: { enabled: boolean; onChange: (enabled: boolean) => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const inFlight = useRef(false);
+  async function change(next: boolean) {
+    if (inFlight.current || next === enabled) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await onChange(next);
+      setFeedback({ error: false, text: 'Configuração do PDV salva.' });
+    } catch (cause) {
+      setFeedback({ error: true, text: cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : 'Não foi possível salvar a configuração do PDV.' });
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  }
+  return <section className="module-card pdv-cart-mode-settings">
+    <h3>PDV — Produtos repetidos</h3>
+    <label className="pdv-cart-mode-toggle">
+      <span><strong>Adicionar em linhas separadas</strong><small>Desativado: agrupa as quantidades de produtos com o mesmo preço.</small></span>
+      <span className="toggle-switch">
+        <input type="checkbox" role="switch" aria-label="Adicionar produtos repetidos em linhas separadas" checked={enabled} disabled={saving} onChange={event => void change(event.target.checked)} />
+        <span className="toggle-slider" aria-hidden="true" />
+      </span>
+    </label>
+    <p className="otp-description">Com a opção ativada, a seleção manual cria outra linha para operadores autorizados a editar preços. A leitura de código de barras sempre agrupa unidades de mesmo preço. Válido para todas as filiais da empresa.</p>
+    {saving && <p role="status">Salvando configuração…</p>}
+    {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'otp-error-msg' : undefined}>{feedback.text}</p>}
+  </section>;
 }

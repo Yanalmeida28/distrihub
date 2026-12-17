@@ -7,6 +7,7 @@ import { SalePriceInput } from './SalePriceInput';
 
 type Props = {
   canEditPrice: boolean;
+  separateRepeatedProducts?: boolean;
   sale: PartnerSale;
   products: PartnerProduct[];
   customers?: PartnerCustomer[];
@@ -15,7 +16,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function OpenOrderItemsEditor({ canEditPrice, sale, products, customers = [], priceLists = [], onSave, onClose }: Props) {
+export function OpenOrderItemsEditor({ canEditPrice, separateRepeatedProducts = false, sale, products, customers = [], priceLists = [], onSave, onClose }: Props) {
   const [items, setItems] = useState(() => normalizeCartLines(sale.items));
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -63,7 +64,7 @@ export function OpenOrderItemsEditor({ canEditPrice, sale, products, customers =
       setError(`Estoque insuficiente para ${product.name}: ${stockLimit(product)} un. disponíveis.`);
       return;
     }
-    updateItems(previous => addCartUnit(previous, { product_id: product.id, name: product.name, unit_price: unitPrice }, canEditPrice));
+    updateItems(previous => addCartUnit(previous, { product_id: product.id, name: product.name, unit_price: unitPrice }, separateRepeatedProducts && canEditPrice));
     setError(null);
   }
 

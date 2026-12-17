@@ -339,6 +339,7 @@ type Props = {
   hasPendingSale?: boolean;
   isActive?: boolean;
   connectivityInterrupted?: boolean;
+  separateRepeatedProducts?: boolean;
   barcodeScannerEnabled?: boolean;
   cameraScannerEnabled?: boolean;
   preSaleToCheckout?: PartnerSale | null;
@@ -393,7 +394,7 @@ const PRODUCT_PAGE_SIZE = 30;
 export function PdvModule({
   cashContext, onOpenCash, onOpenOrders, onConfirmCashOperator,
   products, customers, sales, credits, priceLists, rmaRequests = [], hasPendingSale, connectivityInterrupted, isActive = true, salespeople, segment, selectedBranchId,
-  barcodeScannerEnabled = true, cameraScannerEnabled = false,
+  separateRepeatedProducts = false, barcodeScannerEnabled = true, cameraScannerEnabled = false,
   preSaleToCheckout, onConsumePreSale,
   activeSalespersonId, activeBranchName, receiptDetails, currentRole, canEditPrice, onCreateSale, onCreatePreSale, onFinalizePreSale, onUpdatePreSale,
 }: Props) {
@@ -495,6 +496,7 @@ export function PdvModule({
           canEditPrice={canEditPrice}
           hasPendingSale={hasPendingSale}
           isActive={isActive}
+          separateRepeatedProducts={separateRepeatedProducts}
           barcodeScannerEnabled={barcodeScannerEnabled}
           cameraScannerEnabled={cameraScannerEnabled}
           receiptDetails={receiptDetails}
@@ -529,6 +531,7 @@ export function PdvModule({
           hasPendingSale={hasPendingSale}
           rmaRequests={rmaRequests}
           isActive={isActive && !checkoutPreSale}
+          separateRepeatedProducts={separateRepeatedProducts}
           barcodeScannerEnabled={barcodeScannerEnabled}
           cameraScannerEnabled={cameraScannerEnabled}
           salespeople={salespeople}
@@ -551,7 +554,7 @@ export function PdvModule({
 
 /* ============ PDV Checkout ============ */
 
-function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequests = [], hasPendingSale, connectivityInterrupted, isActive = true, barcodeScannerEnabled = true, cameraScannerEnabled = false, salespeople, activeSalespersonId, selectedBranchId, canCheckout, canEditPrice, receiptDetails, onCreateSale, onCreatePreSale, onOpenOrders, rescuedSale, onExitRescue, onSavePreSale, onPreSaleSaved, onSaleConfirmed }: {
+function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequests = [], hasPendingSale, connectivityInterrupted, isActive = true, separateRepeatedProducts = false, barcodeScannerEnabled = true, cameraScannerEnabled = false, salespeople, activeSalespersonId, selectedBranchId, canCheckout, canEditPrice, receiptDetails, onCreateSale, onCreatePreSale, onOpenOrders, rescuedSale, onExitRescue, onSavePreSale, onPreSaleSaved, onSaleConfirmed }: {
   onSaleConfirmed?: (sale: PartnerSale) => void;
   onCreatePreSale?: Props['onCreatePreSale'];
   onOpenOrders?: () => void;
@@ -568,6 +571,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
   hasPendingSale?: boolean;
   isActive?: boolean;
   connectivityInterrupted?: boolean;
+  separateRepeatedProducts?: boolean;
   barcodeScannerEnabled?: boolean;
   cameraScannerEnabled?: boolean;
   salespeople: PartnerSalesperson[];
@@ -857,7 +861,7 @@ function PdvCheckout({ products, customers, credits, priceLists = [], rmaRequest
 
     let price: number;
     try { price = getPriceForProduct(product, priceTable); } catch (error) { setCheckoutError(pdvErrorMessage(error)); return; }
-    updateCart(prev => addCartUnit(prev, { product_id: product.id, name: product.name, unit_price: price }, canEditPrice && !fromScanner));
+    updateCart(prev => addCartUnit(prev, { product_id: product.id, name: product.name, unit_price: price }, separateRepeatedProducts && canEditPrice && !fromScanner));
     setCompleted(false);
     setCheckoutError(null);
     setSelectionNotice(null);

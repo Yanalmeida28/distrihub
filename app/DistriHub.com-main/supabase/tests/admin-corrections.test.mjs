@@ -258,3 +258,32 @@ test('device list stops polling after authorization failure and can recover on m
   assert.equal(calls, 3);
  } finally { await act(async () => renderer.unmount()); }
 });
+
+test('owner-only PDV setting toggles the persisted selection mode and handles save errors', async () => {
+ const SettingsModule=loadSettingsModule();
+ let r; const requests=[]; let reject=false;
+ const baseProps={saas:{subscription:null},canManageOwnerPassword:true,user:{id:'owner'},onProfileUpdate:async()=>{}};
+ function Owner(){
+  const [mode,setMode]=React.useState(false);
+  return React.createElement(SettingsModule,{...baseProps,separateRepeatedProducts:mode,onChangeRepeatedProductsMode:async enabled=>{
+    requests.push(enabled);if(reject)throw Error('Falha ao salvar');setMode(enabled);
+  }});
+ }
+ await act(async()=>{r=Renderer.create(React.createElement(Owner));});
+ const toggle=()=>r.root.findByProps({role:'switch'});
+ assert.equal(toggle().props.checked,false);
+ await act(async()=>toggle().props.onChange({target:{checked:true}}));
+ assert.equal(toggle().props.checked,true);
+ assert.deepEqual(requests,[true]);
+ reject=true;
+ await act(async()=>toggle().props.onChange({target:{checked:false}}));
+ assert.equal(toggle().props.checked,true);
+ assert.match(JSON.stringify(r.toJSON()),/Falha ao salvar/);
+ reject=false;
+ await act(async()=>toggle().props.onChange({target:{checked:false}}));
+ assert.equal(toggle().props.checked,false);
+ assert.deepEqual(requests,[true,false,false]);
+ await act(async()=>r.update(React.createElement(SettingsModule,{...baseProps,canManageAccount:false,onChangeRepeatedProductsMode:async()=>{throw Error('Unexpected');}})));
+ assert.equal(r.root.findAllByProps({role:'switch'}).length,0);
+ await act(async()=>r.unmount());
+});

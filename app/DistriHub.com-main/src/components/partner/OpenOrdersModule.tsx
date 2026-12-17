@@ -21,6 +21,7 @@ type Props = {
   catalogOrders?: ReactNode;
   timeZone?: string;
   canEditPrice: boolean;
+  separateRepeatedProducts?: boolean;
   products: PartnerProduct[];
   priceLists?: readonly CustomPriceList[];
   onUpdateItems: (id: string, items: PartnerSale['items']) => Promise<void>;
@@ -53,7 +54,7 @@ const payStatusLabels: Record<string, { label: string; color: string; tone: stri
   cancelado: { label: 'Cancelado', color: '#fda4af', tone: 'danger' },
 };
 
-export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditPrice, products, onUpdateItems, onUpdateCustomer, sales, customers, salespeople, currentRole, receiptDetails, onFinalizePreSale, onCancelSale, onDeleteSale, onPullToPdv, onSendToPicking, isActive = true }: Props) {
+export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditPrice, separateRepeatedProducts = false, products, onUpdateItems, onUpdateCustomer, sales, customers, salespeople, currentRole, receiptDetails, onFinalizePreSale, onCancelSale, onDeleteSale, onPullToPdv, onSendToPicking, isActive = true }: Props) {
   const mounted = useRef(true);
   const active = useRef(isActive); active.current = isActive;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -563,6 +564,7 @@ export function OpenOrdersModule({ priceLists, catalogOrders, timeZone, canEditP
         <OpenOrderItemsEditor
           priceLists={priceLists}
           canEditPrice={canEditPrice}
+          separateRepeatedProducts={separateRepeatedProducts}
           sale={editTarget}
           products={products}
           customers={customers}

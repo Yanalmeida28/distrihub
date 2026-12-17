@@ -2565,7 +2565,7 @@ read('sales', (signal) => fetchAllPages((from, to) => client
   }, [data.invoices, loadData, requireAuthenticatedSession]);
 
   const updateStoreSettings = useCallback(
-    async (settings: Partial<StoreSettings>) => {
+    async (settings: Partial<StoreSettings>, options?: { pdvSeparateRepeatedProducts?: boolean }) => {
       const currentIdentity = requireIdentity();
 
       if (currentIdentity.salespersonId) {
@@ -2578,25 +2578,46 @@ read('sales', (signal) => fetchAllPages((from, to) => client
         throw new Error('Supabase não configurado.');
       }
 
-      // UPDATE existing settings directly: an INSERT/upsert runs branding defaults
-      // before conflict handling even when only the service terms have changed.
-      const result = await supabase.from('store_settings_v2').update(settings)
-        .eq('user_id', currentIdentity.companyUserId).select().maybeSingle();
-      if (result.error) throw result.error;
-      const { data: updated, error } = result.data ? result : await supabase
-        .from('store_settings_v2')
-        .upsert(
-          {
-            ...settings,
-            user_id:
-              currentIdentity.companyUserId,
-          },
-          {
-            onConflict: 'user_id',
-          },
-        )
-        .select()
-        .single();
+      const companyId = currentIdentity.companyUserId;
+      const repeatMode = options?.pdvSeparateRepeatedProducts;
+      const editsPreferences = settings.personalization !== undefined || repeatMode !== undefined;
+      let result;
+      if (editsPreferences) {
+        // Read the current persisted preferences before changing the operational
+        // mode, so it cannot overwrite a receipt/theme/reader preference saved
+        // on another device. Ordinary personalization saves retain this mode.
+        const current = await supabase.from('store_settings_v2').select('personalization')
+          .eq('user_id', companyId).maybeSingle();
+        if (current.error) throw current.error;
+        const previous = current.data?.personalization ?? {};
+        const personalization = repeatMode === undefined ? { ...settings.personalization } : {
+          ...previous, pdv_separate_repeated_products: repeatMode,
+        };
+        if (repeatMode === undefined) {
+          delete personalization.pdv_separate_repeated_products;
+          if (typeof previous.pdv_separate_repeated_products === 'boolean') {
+            personalization.pdv_separate_repeated_products = previous.pdv_separate_repeated_products;
+          }
+        }
+        const patch = { ...settings, personalization };
+        // Optimistic equality avoids overwriting a concurrent preferences save.
+        // If another device changed the row, ask the owner to retry.
+        result = current.data
+          ? await supabase.from('store_settings_v2').update(patch)
+            .eq('user_id', companyId).eq('personalization', JSON.stringify(previous)).select().maybeSingle()
+          : await supabase.from('store_settings_v2').insert({ ...patch, user_id: companyId }).select().single();
+        if (!result.error && !result.data) {
+          throw new Error('As configurações foram alteradas em outro dispositivo. Tente novamente.');
+        }
+      } else {
+        // UPDATE existing settings directly: an INSERT/upsert runs branding defaults
+        // before conflict handling even when only the service terms have changed.
+        result = await supabase.from('store_settings_v2').update(settings)
+          .eq('user_id', companyId).select().maybeSingle();
+        if (!result.error && !result.data) result = await supabase.from('store_settings_v2')
+          .upsert({ ...settings, user_id: companyId }, { onConflict: 'user_id' }).select().single();
+      }
+      const { data: updated, error } = result;
 
       if (error) {
         throw error;
@@ -2606,12 +2627,13 @@ read('sales', (signal) => fetchAllPages((from, to) => client
         (settings.service_warranty_terms !== undefined && updated.service_warranty_terms !== settings.service_warranty_terms)) {
         throw new Error('Não foi possível confirmar o termo de garantia salvo. Mantenha o texto e tente novamente.');
       }
-      dataRevisionRef.current.invalidate(["settings"]);
-      setData((prev) => ({
-        ...prev,
-        settings:
-          updated as StoreSettings,
-      }));
+      if (repeatMode !== undefined && updated.personalization?.pdv_separate_repeated_products !== repeatMode) {
+        throw new Error('Não foi possível confirmar a configuração do PDV salva. Tente novamente.');
+      }
+      if (mountedRef.current && identityScopeRef.current === currentIdentity.authUserId + ':' + companyId) {
+        dataRevisionRef.current.invalidate(["settings"]);
+        setData((prev) => ({ ...prev, settings: updated as StoreSettings }));
+      }
 
       return updated as StoreSettings;
     },
