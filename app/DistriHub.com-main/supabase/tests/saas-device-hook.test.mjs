@@ -12,9 +12,9 @@ const source = ts.transpileModule(await readFile(new URL('../../src/hooks/useDev
 let renderer;
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); renderer = null; });
 async function harness(rpc) {
-  const exports = {}; const storage = new Map(); const listeners = new Map(); let tick; let now = 0;
+  const exports = {}; const storage = new Map(); const listeners = new Map(); const docListeners = new Map(); const document = { visibilityState: 'visible', addEventListener(name, listener) { docListeners.set(name, listener); }, removeEventListener(name) { docListeners.delete(name); } }; let tick; let now = 0;
   vm.runInNewContext(source, {
-    exports, Error, crypto: { randomUUID: () => 'device-1' },
+    exports, Error, document, crypto: { randomUUID: () => 'device-1' },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     performance: { now: () => now },
     window: { setInterval(fn) { tick = fn; return 1; }, clearInterval() {},
@@ -24,7 +24,8 @@ async function harness(rpc) {
   let current;
   function Probe({ id, branch }) { current = exports.useDeviceHeartbeat(id, branch); return null; }
   await act(async () => { renderer = TestRenderer.create(React.createElement(Probe, { id: 'owner', branch: 'branch-1' })); });
-  return { get current() { return current; }, async tick() { await act(async () => tick()); },
+  return { get current() { return current; }, async tick(elapsed = 30_000) { now += elapsed; await act(async () => tick()); },
+    async visibility(state, elapsed = 0) { now += elapsed; document.visibilityState = state; await act(async () => docListeners.get('visibilitychange')()); },
     async event(name, elapsed = 0) { now += elapsed; await act(async () => listeners.get(name)()); },
     async switchBranch(branch) { await act(async () => renderer.update(React.createElement(Probe, { id: 'owner', branch }))); } };
 }
@@ -91,4 +92,28 @@ test('uma falha de transporte mantém o mesmo terminal aberto e exige validaçã
   await h.tick();
   assert.equal(h.current.ready, false);
   assert.equal(h.current.error, 'Sessão encerrada');
+});
+
+test('heartbeat mantém intervalo de 30s em primeiro plano, reduz em segundo plano e revalida no retorno', async () => {
+  let calls = 0;
+  const h = await harness(async () => { calls++; return { data: 'admitted' }; });
+  assert.equal(calls, 1);
+  await h.tick(); assert.equal(calls, 2);
+  await h.visibility('hidden');
+  await h.tick(); assert.equal(calls, 2);
+  await h.tick(); assert.equal(calls, 3);
+  await h.tick(); assert.equal(calls, 3);
+  await h.visibility('visible'); assert.equal(calls, 4);
+  await h.event('focus', 100); assert.equal(calls, 4);
+  await h.tick(); assert.equal(calls, 5);
+});
+
+test('revogação e retorno de aba oculta continuam exigindo nova validação', async () => {
+  let revoked = false;
+  const h = await harness(async () => revoked ? { error: { message: 'Sessão encerrada' } } : { data: 'admitted' });
+  await h.visibility('hidden'); revoked = true;
+  await h.tick();
+  await h.visibility('visible');
+  assert.equal(h.current.ready, false);
+  assert.match(h.current.error, /encerrada/);
 });

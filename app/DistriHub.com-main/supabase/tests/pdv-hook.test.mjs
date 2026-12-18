@@ -1321,3 +1321,17 @@ test('customer duplicate document shows a plain warning and unlocks the form aft
  await act(async () => h.current.addCustomer({ ...customer, document:'111.222.333-44' }));
  assert.equal(h.current.customers[0].id, confirmed);
 });
+
+test('fresh manual PDV snapshot replaces nearby periodic read, but not reconnect or stale data', async()=>{
+ const product={id:'p',user_id:'owner',branch_id:'branch',stock:5};
+ let reads=0;
+ const h=await harness({resourceScope:'pdv',branchId:'branch',initialProducts:[product],rpc:async()=>{reads++;return {data:snapshot({operational:true,products:[product]}),error:null};}});
+ await act(async()=>{h.status('SUBSCRIBED');h.flushTimers();});
+ await act(async()=>{h.tick(30_000);h.flushTimers();});
+ await act(async()=>h.current.refreshPdv('branch'));
+ const before=reads;
+ await act(async()=>{h.tick(5_000);h.flushTimers();});assert.equal(reads,before);
+ await act(async()=>{h.emit('partner_products','UPDATE',{...product,stock:4});h.flushTimers();});
+ await act(async()=>{h.tick(1_000);h.flushTimers();});assert.equal(reads,before+1);
+ await act(async()=>{h.status('CHANNEL_ERROR');h.status('SUBSCRIBED');h.flushTimers();});assert.equal(reads,before+2);
+});
