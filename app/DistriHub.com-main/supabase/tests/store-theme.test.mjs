@@ -39,3 +39,34 @@ test('texto mantém contraste em cores claras, escuras e saturadas', () => {
 test('destaques suaves acompanham a cor escolhida', () => {
   assert.equal(exports.storeTheme('#199863')['--dh-blue-soft'], 'rgba(25,152,99,0.08)');
 });
+
+test('white-theme edit and restock modal headers use readable foreground on white', async () => {
+  const css = await readFile(new URL('../../src/components/partner/WhitePanelTheme.css', import.meta.url), 'utf8');
+  assert.match(css, /\.partner-panel\[data-panel-theme="white"\] \.modal-header h4\s*\{\s*color:\s*var\(--panel-theme-text\);\s*\}/);
+  const foreground = css.match(/--panel-theme-text:\s*(#[a-f0-9]{6});/i)?.[1];
+  const rawSurface = css.match(/--panel-theme-surface:\s*(#[a-f0-9]{3,6});/i)?.[1];
+  const surface = exports.normalizeColor(rawSurface);
+  assert.ok(foreground && rawSurface && contrast(foreground, surface) >= 4.5);
+});
+
+test('product model and price highlights are scoped to white theme with adequate contrast', async () => {
+  const css = await readFile(new URL('../../src/components/partner/WhitePanelTheme.css', import.meta.url), 'utf8');
+  assert.match(css, /\.partner-panel\[data-panel-theme="white"\] \.product-list-table :is\(\.product-code-highlight, \.product-price-highlight\)\s*\{\s*color:\s*var\(--panel-theme-accent\);\s*\}/);
+  const accent=css.match(/--panel-theme-accent:\s*(#[a-f0-9]{6});/i)?.[1];
+  assert.ok(accent && contrast(accent, '#ffffff') >= 4.5);
+  assert.ok(contrast(accent, '#e7f0ff') >= 4.5);
+});
+
+test('profitability gains, losses and missing-cost notice use contrasting colors in the white theme', async () => {
+  const css = await readFile(new URL('../../src/components/partner/WhitePanelTheme.css', import.meta.url), 'utf8');
+  const prefix = '.partner-panel[data-panel-theme="white"] ';
+  for (const [selector, token] of [
+    ['.product-profit-card.is-profit .product-profit-total dd', 'success'],
+    ['.product-profit-card .product-profit-loss', 'danger'],
+    ['.product-profit-preview > .product-profit-cost-notice', 'warning'],
+  ]) {
+    assert.ok(css.includes(prefix + selector + ' { color: var(--panel-theme-' + token + '); }'));
+    const foreground = css.match(new RegExp('--panel-theme-' + token + ':\\s*(#[a-f0-9]{6});', 'i'))?.[1];
+    assert.ok(foreground && contrast(foreground, '#ffffff') >= 4.5);
+  }
+});

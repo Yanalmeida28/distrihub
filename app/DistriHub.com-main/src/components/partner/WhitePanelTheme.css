@@ -128,6 +128,7 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
 :root[data-panel-loading-theme="white"]:has(#root:empty) { background: var(--panel-theme-background); }
 
 /* White theme only: retain readable neutral text and visible interaction states. */
+.partner-panel[data-panel-theme="white"] .modal-header h4 { color: var(--panel-theme-text); }
 .partner-panel[data-panel-theme="white"] :is(.text-green, .text-red) { font-weight: 600; }
 .partner-panel[data-panel-theme="white"] .text-green { color: var(--panel-theme-success) !important; }
 .partner-panel[data-panel-theme="white"] .text-red { color: var(--panel-theme-danger) !important; }
@@ -211,3 +212,17 @@ body:has(.partner-panel[data-panel-theme="white"]) > :is(.product-actions-popove
   .partner-panel[data-panel-theme="white"] .pdv-mobile-actions > button:not(.pdv-mobile-review):not(:disabled) { background: #eaf0f6 !important; color: #0f2236 !important; }
   .partner-panel[data-panel-theme="white"] .pdv-mobile-actions .pdv-mobile-review:disabled { background: #e5e7eb !important; color: #475569 !important; }
 }
+
+
+/* Only white theme: highlight model identifiers, SKUs, barcodes and actual prices.
+   Neutral labels, product names and semantic stock badges keep their original colors. */
+.partner-panel[data-panel-theme="white"] .product-list-table :is(.product-code-highlight, .product-price-highlight) {
+  color: var(--panel-theme-accent);
+}
+
+/* Make profitability status readable on white without changing darker palettes. */
+.partner-panel[data-panel-theme="white"] .product-profit-card.is-profit .product-profit-total dd { color: var(--panel-theme-success); }
+.partner-panel[data-panel-theme="white"] .product-profit-card.is-loss { border-top-color: var(--panel-theme-danger); }
+.partner-panel[data-panel-theme="white"] .product-profit-card.is-loss .product-profit-total dd,
+.partner-panel[data-panel-theme="white"] .product-profit-card .product-profit-loss { color: var(--panel-theme-danger); }
+.partner-panel[data-panel-theme="white"] .product-profit-preview > .product-profit-cost-notice { color: var(--panel-theme-warning); }

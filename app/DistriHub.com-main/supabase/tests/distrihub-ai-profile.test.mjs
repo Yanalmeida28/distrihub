@@ -15,7 +15,7 @@ test('assistant config is owner-only, branch-isolated, validates preferences and
  CREATE FUNCTION atendimento_private.workspace(company uuid,branch uuid,operator uuid,credential text,action text,input jsonb)
  RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('enabled',exists(select 1 from atendimento_private.channels where company_id=company and branch_id=branch and provider='test')) $$;
  `);
- await db.exec(await readFile(new URL('../drafts/distrihub_ai_assistant_profile.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../migrations/20261218033801_distrihub_ai_assistant_profile.sql',import.meta.url),'utf8'));
  const auth=async user=>{await db.exec('RESET ROLE; SET ROLE authenticated');await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[user]);};
  const call=async(action,input={},branch=pilot,company=owner,operator=null)=>(await db.query('SELECT public.distrihub_ai_profile($1,$2,$3,null,$4,$5::jsonb) result',[company,branch,operator,action,JSON.stringify(input)])).rows[0].result;
  const settings={name:'Sofia',tone:'friendly',greeting:'Olá!',hours:'8h–18h',business_notes:'Retirada na loja',allow_stock:true,allow_quote:true};
