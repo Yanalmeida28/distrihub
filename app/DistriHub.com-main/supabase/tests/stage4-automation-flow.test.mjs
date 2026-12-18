@@ -66,7 +66,7 @@ test('integrated isolated pilot: real chat, profile, quote and picking RPCs; sim
     for (const migration of [
       '20261123051946_atendimento_chat.sql', '20261123152117_atendimento_recovery.sql',
       '20261216163239_atendimento_pilot_access.sql', '20261216164233_atendimento_fulfillment.sql',
-      '20261218033801_distrihub_ai_assistant_profile.sql', '20261218043520_stage4_automation_usage.sql',
+      '20261218033801_distrihub_ai_assistant_profile.sql', '20261218044241_stage4_automation_usage.sql',
     ]) await db.exec(await readFile(new URL('../migrations/'+migration,import.meta.url),'utf8'));
     await db.query("INSERT INTO atendimento_private.channels(company_id,branch_id,provider,address) VALUES ($1,$2,'test','pilot'),($1,$3,'test','pilot-2'),($4,$5,'test','foreign')",
       [company,branch,sibling,other,foreign]);
