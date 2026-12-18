@@ -94,6 +94,7 @@ test('DistriHub IA is a pilot-only navigation entry and Atendimento loads only i
 test('assistant profile loads scoped data, previews edits and saves only when requested', async () => {
   const calls=[];
   const {default:Profile} = await load('../../src/components/partner/DistriHubAssistantProfile.tsx', {
+    './DistriHubUsageMonitor': { default: () => React.createElement('span', { id: 'usage' }) },
     '../../lib/supabase': {supabase:{rpc:(name, args)=>({abortSignal:async()=>{calls.push({name,args}); return {data:args.p_action==='get'?null:args.p_input};}})}},
   });
   let tree;
@@ -117,4 +118,39 @@ test('assistant profile loads scoped data, previews edits and saves only when re
     assert.match(JSON.stringify(tree.toJSON()), /Personalização salva nesta filial/);
     assert.match(JSON.stringify(tree.toJSON()), /IA desativada/);
   } finally { await act(async()=>tree.unmount()); }
+});
+
+test('usage monitor hides stale branch data, distinguishes unpriced usage, and never invents charges', async()=>{
+  const pending=[];
+  const {default:Monitor}=await load('../../src/components/partner/DistriHubUsageMonitor.tsx',{
+    '../../lib/supabase': {supabase:{rpc:(name,args)=>({abortSignal:signal=>new Promise(resolve=>pending.push({name,args,signal,resolve}))})}},
+  });
+  let tree;
+  const props={companyId:'company-a',branchId:'pilot-a'};
+  const json=()=>JSON.stringify(tree.toJSON());
+  const refresh=()=>tree.root.findAllByType('button').find(b=>b.props.children==='Atualizar');
+  const answer=async(index,data,error=null)=>act(async()=>pending[index].resolve({data,error}));
+  const empty={period_days:30,pilot_messages:5,branch_usage:[],company_usage:[]};
+  await act(async()=>{tree=Renderer.create(React.createElement(Monitor,props));});
+  try {
+    assert.equal(pending[0].name,'distrihub_automation_usage');
+    assert.deepEqual(JSON.parse(JSON.stringify(pending[0].args)),{p_company:'company-a',p_branch:'pilot-a'});
+    assert.match(json(),/Carregando consumo/);
+    await answer(0,empty);
+    assert.match(json(),/Não representa custo zero/);
+    assert.ok(!json().includes('R$'));
+    await act(async()=>refresh().props.onClick());
+    await act(async()=>tree.update(React.createElement(Monitor,{companyId:'company-b',branchId:'pilot-b'})));
+    assert.equal(pending[1].signal.aborted,true);
+    const cost={provider:'meta',cost_basis:'confirmed',currency:'BRL',events:1,amount:456};
+    await answer(1,{...empty,branch_usage:[cost],company_usage:[cost]});
+    assert.ok(!json().includes('456'));
+    await answer(2,{...empty,branch_usage:[{provider:'meta',cost_basis:'unknown',currency:null,events:1,amount:null}],company_usage:[cost]});
+    assert.match(json(),/custo não apurado/);
+    assert.match(json(),/confirmado/);
+    await act(async()=>refresh().props.onClick());
+    await answer(3,null,{message:'denied'});
+    assert.match(json(),/Medição indisponível/);
+    assert.ok(!json().includes('456'));
+  } finally {await act(async()=>tree.unmount());}
 });
