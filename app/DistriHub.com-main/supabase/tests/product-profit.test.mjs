@@ -90,6 +90,7 @@ async function loadCadastros() {
   const source = await readFile(new URL('../../src/components/partner/CadastrosModule.tsx', import.meta.url), 'utf8');
   vm.runInNewContext(ts.transpileModule(source + '\nexports.EditProduct = ProductEditModal; exports.Products = ProductsSubTab;', { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, {
     exports: cadastros, require: name => {
+      if (name === './ReplenishmentSubTab') return { ReplenishmentSubTab: () => null };
       if (name === './ProductProfitPreview') return exports;
       if (name === './ProductPhotoField') return { ProductPhotoField: () => null };
       if (name === './CustomerCnpjLookup') return { CustomerCnpjLookup: () => null };

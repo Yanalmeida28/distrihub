@@ -17,6 +17,7 @@ vm.runInNewContext(ts.transpileModule(source+'\nexports.CustomerProfile=Customer
   compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020},
 }).outputText,{exports,Error,crypto:{randomUUID},File,navigator:{clipboard},document:{body:{}},window:{alert(){},innerWidth:1024,innerHeight:768},require(name){
   if(name==='react-dom')return {createPortal:children=>children};
+  if (name === './ReplenishmentSubTab') return { ReplenishmentSubTab: () => null };
   if(name==='./CustomerCnpjLookup')return {CustomerCnpjLookup:lookupView};
   if(name==='../../utils')return {money:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}),formatCpf:v=>v??'',formatCnpj:v=>v??'',normalizeDocument:v=>v??''};
   if(name==='../../lib/productNames')return {normalizeProductName:value=>String(value??'')};

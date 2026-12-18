@@ -14,9 +14,21 @@ vm.runInNewContext(compile(await readFile(new URL('../../src/lib/cadastroXml.ts'
 const productNamesModule={exports:{}};
 vm.runInNewContext(compile(await readFile(new URL('../../src/lib/productNames.ts',import.meta.url),'utf8')),{exports:productNamesModule.exports});
 const invoice={invoiceKey:'1'.repeat(44),supplier:{name:'Fornecedor',document:'12345678000199'},items:[{name:'Produto',sku:'P1',qty:2,cost:12.5}]};
+const analysisModule={};
+vm.runInNewContext(compile(await readFile(new URL('../../src/lib/replenishmentAnalysis.ts',import.meta.url),'utf8')),{exports:analysisModule});
+const replenishmentModule={};
+vm.runInNewContext(compile(await readFile(new URL('../../src/components/partner/ReplenishmentSubTab.tsx',import.meta.url),'utf8')),{
+ exports:replenishmentModule,Error,console,require(name){
+  if(name==='../../hooks/useSessionDraft')return {useSessionDraftState:(_key,value)=>React.useState(value)};
+  if(name==='../../lib/replenishmentAnalysis')return analysisModule;
+  if(name==='../../utils')return {money:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})};
+  return require(name);
+ }
+});
 const exports={};
 vm.runInNewContext(compile(await readFile(new URL('../../src/components/partner/CadastrosModule.tsx',import.meta.url),'utf8')+'\nexports.Suppliers=SuppliersSubTab;exports.Xml=XmlSubTab;exports.Categories=CategoriesSubTab;exports.Combos=CombosSubTab;exports.Profile=CustomerProfileModal;exports.Products=ProductsSubTab;exports.Replenishment=ReplenishmentSubTab;'),{
  exports,Error,crypto:{randomUUID},document:{body:{},addEventListener(){},removeEventListener(){}},window:{confirm:()=>true,innerWidth:1024,innerHeight:768},require(name){
+  if(name==='./ReplenishmentSubTab')return replenishmentModule;
   if(name==='react-dom')return {createPortal:children=>children};
   if(name==='./CustomerCnpjLookup')return {CustomerCnpjLookup:()=>null};
   if(name==='./ImportExportModule')return {ExportButtons:({ target })=>React.createElement('div', { 'data-exports': target })};
@@ -52,6 +64,29 @@ test('mobile ABC opens only the selected class and can collapse it without chang
  await act(async()=>toggle('N').props.onClick());assert.equal(articles().length,1);
  assert.match(articles()[0].findByType('strong').children.join(''),/Produto N/);
  assert.equal(renderer.root.findByProps({className:'stock-table-wrap replenishment-analysis-table'}).findByType('tbody').findAllByType('tr').length,4);
+});
+test('replenishment validates quantities, sends the selected branch once and clears only after confirmation',async()=>{
+ const product={id:'sku',name:'Produto a repor',stock:0,min_stock:2,is_service:false};
+ const sales=[{status:'concluida',items:[{product_id:'sku',quantity:2,unit_price:10}]}];
+ let resolveSave;const calls=[];
+ const onReplenishStock=(...args)=>{calls.push(args);return new Promise(resolve=>{resolveSave=resolve;});};
+ await act(async()=>{renderer=TestRenderer.create(React.createElement(exports.Replenishment,{products:[product],sales,selectedBranchId:'branch',onReplenishStock}));});
+ const alertTable=renderer.root.findByProps({className:'stock-table-wrap replenishment-alert-table'});
+ await act(async()=>alertTable.findByType('button').props.onClick());
+ const form=()=>renderer.root.findByType('form');
+ const submitForm=()=>form().props.onSubmit({preventDefault(){}});
+ const quantity=()=>form().findAllByType('input').find(input=>input.props.min==='1');
+ await act(async()=>{quantity().props.onChange({target:{value:'0'}});await submitForm();});
+ assert.equal(calls.length,0);
+ assert.match(JSON.stringify(renderer.toJSON()),/Informe uma quantidade inteira maior que zero/);
+ await act(async()=>quantity().props.onChange({target:{value:'3'}}));
+ let pendingSave;
+ await act(async()=>{pendingSave=submitForm();await submitForm();});
+ assert.deepEqual(calls,[['sku','branch',3,null,'']]);
+ assert.ok(form().findByProps({type:'submit'}).props.disabled);
+ await act(async()=>{resolveSave({newStock:3});await pendingSave;});
+ assert.equal(renderer.root.findAllByType('form').length,0);
+ assert.match(JSON.stringify(renderer.toJSON()),/Novo estoque: 3/);
 });
 const submit=()=>renderer.root.findByType('form').props.onSubmit({preventDefault(){}});
 test('product list remains usable while suppliers load and prevents saving an incomplete supplier selection',async()=>{
