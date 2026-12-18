@@ -3,6 +3,7 @@ import { ArrowRight, Bot, Boxes, CircleCheck, ClipboardList, LayoutDashboard, Lo
 import { supabase } from '../../lib/supabase';
 import { pilotOrderRequest, type PickingOrder, type PilotOrderScope } from '../../lib/pilotOrders';
 import './DistriHubIAModule.css';
+import DistriHubAssistantProfile from './DistriHubAssistantProfile';
 
 type Area = 'overview' | 'conversations' | 'picking' | 'settings';
 type Counter = { label: string; value: string; area: Area; icon: typeof Boxes; unavailable?: boolean };
@@ -10,6 +11,7 @@ type Props = PilotOrderScope & {
   branchName: string;
   active: boolean;
   canPick: boolean;
+  canConfigure?: boolean;
   renderConversations: (active: boolean) => ReactNode;
   renderPicking: (active: boolean) => ReactNode;
   openOrders?: () => void;
@@ -17,7 +19,7 @@ type Props = PilotOrderScope & {
 const countLabel = (length: number, limit: number) => length >= limit ? `${limit}+` : String(length);
 
 export default function DistriHubIAModule({
-  companyId, branchId, operatorId, credential, branchName, active, canPick,
+  companyId, branchId, operatorId, credential, branchName, active, canPick, canConfigure = false,
   renderConversations, renderPicking, openOrders,
 }: Props) {
   const [selected, setSelected] = useState<Area>('overview');
@@ -113,7 +115,9 @@ export default function DistriHubIAModule({
     </>}
     {visited.has('conversations') && <div hidden={area !== 'conversations'}>{renderConversations(active && area === 'conversations')}</div>}
     {canPick && visited.has('picking') && <div hidden={area !== 'picking'}>{renderPicking(active && area === 'picking')}</div>}
-    {area === 'settings' && <section className="module-card dh-ai-overview">
+    {area === 'settings' && <>
+      {canConfigure ? <DistriHubAssistantProfile companyId={companyId} branchId={branchId} branchName={branchName} active={active} /> : <p className="dh-ai-muted">Somente o proprietário pode personalizar o assistente.</p>}
+      <section className="module-card dh-ai-overview">
       <h3>Configuração da automação</h3>
       <div className="dh-ai-config">
         <div><MessageCircle size={21} aria-hidden="true"/><span><strong>Canal de teste</strong><small>Mensagens internas, sem envio ao WhatsApp.</small></span><span className="dh-ai-chip">Ativo</span></div>
@@ -123,6 +127,6 @@ export default function DistriHubIAModule({
         <div><CircleCheck size={21} aria-hidden="true"/><span><strong>Estoque e separação</strong><small>Usam as regras existentes de pré-venda e conferência.</small></span><span className="dh-ai-chip">Integrados</span></div>
       </div>
       <div className="dh-ai-note"><LockKeyhole size={16} aria-hidden="true"/><p>A ativação externa será disponibilizada após a validação do piloto. Nenhuma mensagem ou pagamento será enviado automaticamente nesta fase.</p></div>
-    </section>}
+    </section></>}
   </section>;
 }

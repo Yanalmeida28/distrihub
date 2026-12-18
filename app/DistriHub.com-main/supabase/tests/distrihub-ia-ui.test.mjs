@@ -23,6 +23,7 @@ test('DistriHub IA uses scoped read-only indicators, centralizes actual workflow
   const calls = [];
   let pending = [];
   const mocks = {
+    './DistriHubAssistantProfile': { default: () => React.createElement('span', {id:'profile'}) },
     '../../lib/supabase': { supabase: { rpc: (name, request) => ({ abortSignal: signal => {
       calls.push({name, request, signal});
       return Promise.resolve({data:{channel:'test',rows:Array(26).fill({})}});
@@ -54,6 +55,8 @@ test('DistriHub IA uses scoped read-only indicators, centralizes actual workflow
     act(()=>tab(tree,'Configurações').props.onClick());
     assert.equal(tree.root.findByProps({id:'picking'}).props.active,false);
     json=JSON.stringify(tree.toJSON());
+    assert.equal(tree.root.findAllByProps({id:'profile'}).length,0);
+    assert.ok(json.includes('Somente o proprietário'));
     assert.ok(json.includes('Desativado') && json.includes('Não conectado') && json.includes('Manual'));
     act(()=>tab(tree,'Visão geral').props.onClick());
     assert.equal(calls.length,8);
@@ -73,6 +76,7 @@ test('DistriHub IA uses scoped read-only indicators, centralizes actual workflow
 
 test('DistriHub IA is a pilot-only navigation entry and Atendimento loads only its needed customer directory', async () => {
   const source=await readFile(new URL('../../src/components/PartnerPanel.tsx',import.meta.url),'utf8');
+  assert.match(source,/canConfigure=\{identity.authUserId === identity.companyUserId && !identity.salespersonId && !pinOperator\}/);
   assert.match(source,/!atendimentoPilotEnabled \|\| roleBlockedTabs\.includes\('atendimento'\).*\? \['distrihub-ia'/);
   assert.match(source,/atendimentoPilotEnabled && atendimentoBranch && identity\?\.companyUserId && visitedTabs\.has\('distrihub-ia'\)/);
   assert.match(source,/tab\.id !== 'atendimento' && tab\.id !== 'distrihub-ia'/);
@@ -84,4 +88,33 @@ test('DistriHub IA is a pilot-only navigation entry and Atendimento loads only i
     assert.ok(resources.includes('customers'));
     assert.ok(!resources.includes('sales')&&!resources.includes('products')&&!resources.includes('invoices'));
   }
+});
+
+
+test('assistant profile loads scoped data, previews edits and saves only when requested', async () => {
+  const calls=[];
+  const {default:Profile} = await load('../../src/components/partner/DistriHubAssistantProfile.tsx', {
+    '../../lib/supabase': {supabase:{rpc:(name, args)=>({abortSignal:async()=>{calls.push({name,args}); return {data:args.p_action==='get'?null:args.p_input};}})}},
+  });
+  let tree;
+  await act(async()=>{tree=Renderer.create(React.createElement(Profile,{...base,operatorId:null}));});
+  try {
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].args.p_branch,'pilot');
+    const name=tree.root.findAllByType('input').find(i=>i.props.placeholder==='Ex.: Sofia');
+    await act(async()=>name.props.onChange({target:{value:'Sofia'}}));
+    assert.match(JSON.stringify(tree.toJSON()), /Sou Sofia/);
+    assert.equal(calls.length,1);
+    let checks=tree.root.findAllByType('input').filter(i=>i.props.type==='checkbox');
+    assert.equal(checks[1].props.disabled,true);
+    await act(async()=>checks[0].props.onChange({target:{checked:true}}));
+    checks=tree.root.findAllByType('input').filter(i=>i.props.type==='checkbox');
+    await act(async()=>checks[1].props.onChange({target:{checked:true}}));
+    await act(async()=>tree.root.findByType('form').props.onSubmit({preventDefault(){}}));
+    assert.equal(calls.length,2); assert.equal(calls[1].args.p_input.name,'Sofia');
+    assert.equal(calls[1].args.p_input.allow_quote,true);
+    assert.equal(calls[1].args.p_input.allow_stock,true);
+    assert.match(JSON.stringify(tree.toJSON()), /Personalização salva nesta filial/);
+    assert.match(JSON.stringify(tree.toJSON()), /IA desativada/);
+  } finally { await act(async()=>tree.unmount()); }
 });

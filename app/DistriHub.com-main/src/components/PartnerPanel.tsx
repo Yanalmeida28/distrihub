@@ -2803,6 +2803,7 @@ export function PartnerPanel({
                   operatorId={pinOperator?.id ?? identity.salespersonId}
                   credential={pinOperator?.pin}
                   active={activeTab === 'distrihub-ia' && !openMobileDirectory && !helpOpen && !partner.loading && partner.resourcesReady !== false}
+                  canConfigure={identity.authUserId === identity.companyUserId && !identity.salespersonId && !pinOperator}
                   canPick={!blockedTabs.includes('pedidos') && canUseSaasFeature(saas.subscription, 'pedidos')}
                   openOrders={!blockedTabs.includes('pedidos') && canUseSaasFeature(saas.subscription, 'pedidos') ? () => {
                     setPickingScope('');
