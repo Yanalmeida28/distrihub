@@ -73,3 +73,21 @@ test('public catalog: single 300 ms debounce, timer cleanup, pagination reset wi
  assert.match(catalog,/if \(offset === 0\) setProducts\(\[\]\)/);
  assert.match(catalog,/setRequestedBranch\(e\.target\.value\); setOffset\(0\); setCart\(\[\]\)/);
 });
+
+test('support: timer skips ongoing read; a real message queues a fresh follow-up', async()=>{
+ let calls=0,release,realtimeHandler,tick;
+ const client={rpc:async()=>{calls++;if(calls<=2)return new Promise(resolve=>{release=resolve;});return {data:{total:2,conversations:[]},error:null};},
+  channel(){const q={on(_t,_f,cb){realtimeHandler=cb;return q;},subscribe(){return q;}};return q;},removeChannel(){}};
+ const window={setInterval:f=>{tick=f;return 1;},clearInterval(){},addEventListener(){},removeEventListener(){}};
+ const document={visibilityState:'visible',addEventListener(){},removeEventListener(){}};
+ const exports={};vm.runInNewContext(hookSource,{exports,window,document,require:n=>n==='../lib/authenticatedRealtime'?realtimeTransport:n==='../lib/supabase'?{supabase:client}:require(n)});
+ function Harness(){exports.useSupportUnread('owner');return null;}
+ let view;await act(async()=>{view=create(React.createElement(Harness));});
+ try{
+  await act(async()=>tick());await act(async()=>tick());assert.equal(calls,1);
+  await act(async()=>release({data:{total:1,conversations:[]},error:null}));assert.equal(calls,1);
+  await act(async()=>realtimeHandler());assert.equal(calls,2);
+  await act(async()=>realtimeHandler());assert.equal(calls,2);
+  await act(async()=>release({data:{total:2,conversations:[]},error:null}));assert.equal(calls,3);
+ }finally{await act(async()=>view.unmount());}
+});

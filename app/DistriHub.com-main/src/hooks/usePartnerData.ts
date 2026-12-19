@@ -312,6 +312,7 @@ export function usePartnerData(identity: PartnerIdentity | null, syncBranchId: s
   const saleInFlight = useRef(false);
   const pdvRequestId = useRef(0);
   const pdvReadFlight = useRef(new PartnerReadFlight());
+  const lastConfirmedPdvRead = useRef<{ key: string; startedAt: number; revision: number } | null>(null);
   const pdvCatalog = useRef<{ key: string; revision: string; products: PartnerProduct[] } | null>(null);
   const pdvSnapshotVersion = useRef<1 | 4 | 5>(5);
   const identityScope = identity ? identity.authUserId + ':' + identity.companyUserId : '';
@@ -323,6 +324,7 @@ export function usePartnerData(identity: PartnerIdentity | null, syncBranchId: s
     setPdvSyncWarning(null);
     ++pdvRequestId.current;
     pdvCatalog.current = null;
+    lastConfirmedPdvRead.current = null;
     try {
       setPendingSale(identityScope ? new PdvSaleAttemptStore(window.localStorage, identityScope, sessionStorage).read() : null);
     } catch (err) {
@@ -1566,6 +1568,7 @@ read('sales', (signal) => fetchAllPages((from, to) => client
     ensureEmployeeBranch(currentIdentity, branchId);
     const scope = currentIdentity.authUserId + ':' + currentIdentity.companyUserId;
     const request = ++pdvRequestId.current;
+    const startedAt = performance.now();
     setPdvReturnCredits([]);
     const knownSales = dataSnapshotRef.current.sales.filter(sale => sale.branch_id === branchId && ['aberta', 'pre_venda'].includes(sale.status)).map(sale => sale.id);
     const knownInvoices = dataSnapshotRef.current.invoices.filter(invoice => invoice.branch_id === branchId && ['aberta', 'vencida', 'parcial', 'pending'].includes(invoice.status)).map(invoice => invoice.id);
@@ -1605,6 +1608,11 @@ read('sales', (signal) => fetchAllPages((from, to) => client
     }
     const result = { ...snapshot, products } as { operational?: boolean; credits: CustomerCredit[]; return_credits?: RmaRequest[]; products: PartnerProduct[]; sales: PartnerSale[]; invoices: PartnerInvoice[]; movements: StockMovement[] };
     if (mountedRef.current && identityScopeRef.current === scope && request === pdvRequestId.current) {
+      // Count only a fresh, accepted snapshot. Don't skip a fallback after
+      // an intervening write, invalidated collection or failed read.
+      if (!reusePending && ['products', 'sales', 'invoices'].every(key => dataRevisionRef.current.isCurrent(readRevision, key))) {
+        lastConfirmedPdvRead.current = { key: catalogKey, startedAt, revision: readRevision };
+      }
       pdvCatalog.current = revision ? { key: catalogKey, revision, products: result.products } : null;
       const mergeBranch = <T extends { branch_id?: string | null }>(old: T[], rows: T[]) =>
         [...rows, ...old.filter(row => row.branch_id !== branchId)];
@@ -1760,7 +1768,15 @@ read('sales', (signal) => fetchAllPages((from, to) => client
       const resource = resourceScopeRef.current;
       const recentlyReconciled = lastReconciliation && lastReconciliation.resource === resource &&
         performance.now() - lastReconciliation.startedAt < 10_000;
-      if (!subscribed || (!recentlyReconciled && (resource === null || ['pdv', 'pedidos', 'caixa'].includes(resource)))) reconcile();
+      const confirmed = lastConfirmedPdvRead.current;
+      const recentSnapshot = syncBranchId && confirmed &&
+        confirmed.key === JSON.stringify([scope, identity.salespersonId, identity.role, syncBranchId]) &&
+        performance.now() - confirmed.startedAt < 10_000 &&
+        ['products', 'sales', 'invoices'].every(key => dataRevisionRef.current.isCurrent(confirmed.revision, key));
+      // Explicit fresh reads (including after sales) also satisfy a nearby fallback.
+      // Reconnects and actual Realtime events still schedule a fresh read.
+      if (!subscribed || (!(syncBranchId ? recentSnapshot : recentlyReconciled) &&
+          (resource === null || ['pdv', 'pedidos', 'caixa'].includes(resource)))) reconcile();
     }, 30_000);
     window.addEventListener('focus', reconcile);
     window.addEventListener('online', reconcile);
