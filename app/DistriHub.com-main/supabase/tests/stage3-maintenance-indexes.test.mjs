@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
-const migration = await readFile(new URL('../migrations/20261218042550_stage3_foreign_key_lookup_indexes.sql', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../migrations/20261219040105_stage3_foreign_key_lookup_indexes.sql', import.meta.url), 'utf8');
 
 test('maintenance indexes cover the selected lookup columns without changing records, constraints or RLS', async () => {
   const db = new PGlite();
