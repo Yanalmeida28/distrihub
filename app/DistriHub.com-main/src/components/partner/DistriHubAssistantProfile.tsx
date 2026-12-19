@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot } from 'lucide-react';
+import DistriHubUsageMonitor from './DistriHubUsageMonitor';
 import { supabase } from '../../lib/supabase';
 import type { PilotOrderScope } from '../../lib/pilotOrders';
 
@@ -85,5 +86,6 @@ export default function DistriHubAssistantProfile({ companyId, branchId, branchN
         </fieldset>
       </form>}
     {notice && <p role="status">{notice}</p>}
+    <DistriHubUsageMonitor key={`${companyId}:${branchId}`} companyId={companyId} branchId={branchId} />
   </section>;
 }
