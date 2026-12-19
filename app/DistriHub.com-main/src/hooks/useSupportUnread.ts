@@ -35,7 +35,11 @@ export function useSupportUnread(actorId: string | undefined, admin = false) {
     // Keep a fallback for missed events, with fewer reads while Realtime is healthy.
     // Avoid background-tab requests, but refresh immediately when the tab returns.
     const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && (!subscribed || Date.now() - lastCheck >= 60_000)) update();
+      // A timer is not evidence of a new message: don't queue a second
+      // read behind a slow one. Realtime/read events still queue a refresh.
+      if (!busy && document.visibilityState === 'visible' &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+          (!subscribed || Date.now() - lastCheck >= 60_000)) update();
     }, 20_000);
     window.addEventListener('distrihub:support-read', update);
     // Returning to the app fires both focus and visibilitychange; refresh once.
@@ -47,9 +51,11 @@ export function useSupportUnread(actorId: string | undefined, admin = false) {
     };
     const onFocus = () => onReturn('focus');
     window.addEventListener('focus', onFocus);
+    const onOnline = () => { if (document.visibilityState === 'visible') update(); };
+    window.addEventListener('online', onOnline);
     const onVisibilityChange = () => { if (document.visibilityState === 'visible') onReturn('visibility'); };
     document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => { live = false; window.clearInterval(interval); window.removeEventListener('distrihub:support-read', update); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVisibilityChange); stopRealtime(); };
+    return () => { live = false; window.clearInterval(interval); window.removeEventListener('distrihub:support-read', update); window.removeEventListener('focus', onFocus); window.removeEventListener('online', onOnline); document.removeEventListener('visibilitychange', onVisibilityChange); stopRealtime(); };
   }, [actorId, admin]);
   return snapshot.actorId === actorId ? snapshot : {total: 0, conversations: {}};
 }
