@@ -32,6 +32,7 @@ vm.runInNewContext(ts.transpileModule(await readFile(new URL('../../src/componen
   require: name => name === '../../hooks/useSessionDraft'
     ? sessionDraftMocks
     : name === '../../lib/productNames' ? { normalizeProductName: value => String(value ?? '') }
+    : name === './ReplenishmentSubTab' ? { ReplenishmentSubTab: () => null }
     : name === './ProductProfitPreview' ? { ProductProfitPreview: () => null }
     : name === './ProductPhotoField' ? { ProductPhotoField: () => null }
     : name === './CustomerCnpjLookup' ? { CustomerCnpjLookup: () => null }
